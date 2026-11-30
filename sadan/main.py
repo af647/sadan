@@ -86,12 +86,20 @@ def health():
 @app.post("/api/openrouter/chat")
 def openrouter_chat_proxy(payload: OpenRouterProxyInput):
     """Forward one user-authorized request without persisting the key or prompt."""
+    # Provider API keys are ASCII header tokens. Normalize surrounding whitespace,
+    # then reject invisible/non-ASCII characters before the HTTP client encodes headers.
+    api_key = payload.api_key.strip()
+    if not api_key or not api_key.isascii() or not all(0x21 <= ord(char) <= 0x7E for char in api_key):
+        raise HTTPException(
+            status_code=400,
+            detail="API Key 格式无效：请从 OpenRouter 重新复制，避免包含中文、空格或不可见字符。",
+        )
     provider = {"data_collection": "deny"}
     if payload.require_zdr:
         provider["zdr"] = True
     try:
         client = OpenAI(
-            api_key=payload.api_key,
+            api_key=api_key,
             base_url="https://openrouter.ai/api/v1",
             timeout=55.0,
             max_retries=0,
@@ -112,6 +120,12 @@ def openrouter_chat_proxy(payload: OpenRouterProxyInput):
         except Exception:
             pass
         raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+    except UnicodeEncodeError as exc:
+        # Never include exc.object: it may contain the user's API key.
+        raise HTTPException(
+            status_code=400,
+            detail="请求中包含无法编码的字符。请重新复制 ASCII 格式的 OpenRouter API Key。",
+        ) from exc
     except Exception as exc:
         raise HTTPException(
             status_code=502,
