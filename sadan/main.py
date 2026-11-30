@@ -105,8 +105,11 @@ def openrouter_chat_proxy(payload: OpenRouterProxyInput):
             max_retries=0,
         )
         response = client.chat.completions.create(
+            # OpenRouter's free router selects only free-variant models.
+            # Keep the model fixed server-side; never accept a client-supplied paid model.
             model="openrouter/free",
             messages=[item.model_dump() for item in payload.messages],
+            max_tokens=512,
             stream=False,
             extra_body={"provider": provider},
         )
