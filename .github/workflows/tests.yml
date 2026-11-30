@@ -2,7 +2,7 @@ name: Sadan tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
 
@@ -14,10 +14,28 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
       - name: Install dependencies
         run: pip install -r requirements.txt
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
+      - name: Check browser prototype JavaScript syntax
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          for source in ["web/local.html", "web/device-check.html"]:
+              html = Path(source).read_text(encoding="utf-8")
+              scripts = re.findall(r"<script>(.*?)</script>", html, re.S)
+              if not scripts:
+                  raise SystemExit(f"No inline script found in {source}")
+              Path("/tmp/sadan-check.js").write_text("\n".join(scripts), encoding="utf-8")
+              print(f"Checking {source}")
+              import subprocess
+              subprocess.run(["node", "--check", "/tmp/sadan-check.js"], check=True)
+          PY
       - name: Build Docker image
         run: docker build -t sadan-ci .
       - name: Validate Compose configuration
