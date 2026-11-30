@@ -34,7 +34,15 @@ def initialize() -> None:
             CREATE TABLE IF NOT EXISTS memories (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 content TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'general',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             """
         )
+        columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(memories)").fetchall()
+        }
+        if "category" not in columns:
+            db.execute(
+                "ALTER TABLE memories ADD COLUMN category TEXT NOT NULL DEFAULT 'general'"
+            )
