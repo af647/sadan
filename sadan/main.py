@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from .db import connect, initialize
 from .personality import build_system_prompt
 from .memory import rank_memories, suggest_memories
+from .worker import claim_task as claim_worker_task
 
 app = FastAPI(title="Sadan", version="0.6.0", description="A personal AI assistant with persistent memory.")
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -269,32 +270,15 @@ def approve_task_plan(task_id: int):
 
 @app.post("/api/tasks/claim", dependencies=[Depends(require_access_token)])
 def claim_next_task():
-    # A future cloud worker can poll this endpoint. Claiming is atomic so two
-    # workers cannot take the same queued task.
-    with connect() as db:
-        db.execute("BEGIN IMMEDIATE")
-        row = db.execute(
-            "SELECT id FROM tasks WHERE status = 'queued' AND plan_status = 'approved' ORDER BY id LIMIT 1"
-        ).fetchone()
-        if row is None:
-            return {"task": None}
-        db.execute(
-            "UPDATE tasks SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP "
-            "WHERE id = ? AND status = 'queued'",
-            (row["id"],),
-        )
-        task = db.execute(
-            "SELECT id, title, description, status, plan_json, plan_status, created_at, updated_at FROM tasks WHERE id = ?",
-            (row["id"],),
-        ).fetchone()
-    return {"task": dict(task)}
+    task = claim_worker_task("api-worker")
+    return {"task": task}
 
 
 @app.post("/api/tasks/{task_id}/finish", dependencies=[Depends(require_access_token)])
 def finish_task(task_id: int, payload: TaskFinishInput):
     with connect() as db:
         cursor = db.execute(
-            "UPDATE tasks SET status = ?, result = ?, updated_at = CURRENT_TIMESTAMP "
+            "UPDATE tasks SET status = ?, result = ?, lease_until = '', updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND status = 'in_progress'",
             (payload.status, payload.result, task_id),
         )
