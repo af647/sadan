@@ -2,7 +2,7 @@
 
 Sadan is a personal AI assistant project focused on a distinctive, emotionally natural voice, user-controlled persistent memory, and a gradual path toward autonomous task execution.
 
-## Current foundation (0.6)
+## Current foundation (0.7)
 
 - FastAPI backend and SQLite conversation persistence.
 - OpenAI-compatible model endpoint configured only on the server.
@@ -11,12 +11,14 @@ Sadan is a personal AI assistant project focused on a distinctive, emotionally n
 - Conservative memory suggestions from explicit preference/goal/self-description phrases; suggestions require user approval.
 - Lightweight Chinese/English lexical relevance ranking so only a small set of related saved memories is added to each model prompt.
 - Pending memory suggestions can be approved or rejected through the API and mobile UI.
-- Persistent task queue with queued/in-progress/completed/failed/cancelled states, cancellation, and atomic task claiming for a future worker.
+- Persistent task queue with queued/in-progress/completed/failed/cancelled states, atomic claims, expiring leases, worker ownership fencing, retry backoff, and recoverable step progress.
 - AI-generated task plans with 2–8 validated steps, explicit user approval, and worker claiming restricted to approved plans.
-- Mobile task center for creating tasks, generating plans, reviewing steps, approving plans, and cancelling queued tasks.
+- A separate background worker (`python -m sadan.worker`) that processes approved plans as bounded text-only reasoning tasks and persists step-by-step results.
+- Docker Compose deployment template with API and worker sharing one persistent SQLite volume.
+- Mobile task center for creating tasks, generating plans, reviewing steps, approving plans, monitoring progress, and cancelling queued or active tasks.
 - A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
 - Tests for personality prompts, memory suggestions/retrieval, SQLite migrations, task queue transitions, and approval-gated task-planning API flow.
-- GitHub Actions runs the unit test suite on pushes and pull requests to main.
+- GitHub Actions runs the unit test suite on pushes and pull requests to main, including worker lease/retry/recovery tests.
 
 ## Run locally
 
@@ -28,7 +30,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Set these environment variables in your shell or hosting provider's secret manager:
+Set these environment variables in your shell or hosting provider's secret manager. For Compose, copy `env.example` to `.env` and replace the example values:
 
 - `OPENAI_API_KEY` — required model API key.
 - `OPENAI_MODEL` — model name (default `gpt-4.1-mini`).
@@ -44,6 +46,16 @@ uvicorn sadan.main:app --reload
 
 Open http://127.0.0.1:8000 .
 
+### Run API and background worker with Docker Compose
+
+Requires Docker Engine and the Compose plugin on a server. Copy `env.example` to `.env`, set real credentials, then run:
+
+```bash
+docker compose up -d --build
+```
+
+The API and worker share the named `sadan_data` volume. The API is bound to `127.0.0.1:8000`; put it behind a properly configured HTTPS reverse proxy before remote access. Do not expose port 8000 directly to the public internet. View logs with `docker compose logs -f web worker` and stop with `docker compose down` (the named data volume is retained unless explicitly deleted).
+
 The app does not automatically load a local `.env` file. Keep real credentials out of Git, browser code, and chat.
 
 ## Testing
@@ -58,7 +70,7 @@ GitHub Actions is configured to run this suite for pushes and pull requests to `
 
 This remains an early single-user development scaffold, **not ready for public deployment**. The bearer-token gate is a basic access barrier, not a full authentication system. The frontend holds the token in session storage. Before public deployment, add HTTPS, rate limiting, origin/CSRF protections, secure session handling, hardened headers, backup/restore, monitoring, and a security review. Use persistent storage; ephemeral hosting disks can erase chat history.
 
-The memory system proposes candidates from a small set of explicit language cues. It does not infer hidden personal facts, and it never promotes suggestions to long-term memory without approval. Retrieval is lightweight lexical matching, not embeddings or semantic search. The task queue and approval-gated planner are currently a durable planning ledger, not an execution engine. A cloud worker, scheduled polling, safe tool permissions, progress streaming, and offline execution are not deployed yet. No task should be described as running unless a deployed worker actually ran it.
+The memory system proposes candidates from a small set of explicit language cues. It does not infer hidden personal facts, and it never promotes suggestions to long-term memory without approval. Retrieval is lightweight lexical matching, not embeddings or semantic search. The background worker is implemented but does not run merely because the API is running. Start both Compose services (or run `python -m sadan.worker` as a separate process with the same persistent database) to process approved tasks. The current worker is intentionally text-only: it can analyze, summarize, draft, and organize text, but has no browser, shell, filesystem, email, or external-account tools. It cannot perform real-world side effects or fetch live information. Step progress is persisted; expiring leases, ownership fencing, and bounded retries support recovery after crashes. No task should be described as running unless the worker process is actually deployed and running.
 
 ## Personality principles
 
@@ -66,7 +78,7 @@ Sadan should sound like a person in a conversation rather than a help-desk scrip
 
 ## Roadmap
 
-1. Build a cloud worker with explicit tool allowlists, leases, retries, cancellation, progress reporting, and audit logs.
-3. Add conversation search, export, and backup/restore.
-4. Deploy scheduled jobs and completion notifications.
-5. Add full account/session security and production hardening.
+1. Add carefully permissioned external tools behind explicit per-action approval, with audit logs.
+2. Add conversation search, export, and backup/restore.
+3. Add scheduled jobs and completion notifications.
+4. Add full account/session security and production hardening.
