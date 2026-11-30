@@ -62,7 +62,9 @@
     const actions=document.createElement('div');actions.className='toolbar';
     const saveKey=document.createElement('button');saveKey.textContent='仅本次打开期间使用';saveKey.onclick=()=>{sessionApiKey=key.value.trim();$('status').textContent=sessionApiKey?'密钥已保存在当前页面内存中；刷新或关闭页面后需要重新输入。':'已清除当前页面中的密钥。';};
     const clearKey=document.createElement('button');clearKey.textContent='清除密钥';clearKey.onclick=()=>{sessionApiKey='';key.value='';$('status').textContent='当前页面密钥已清除。';};
-    actions.append(saveKey,clearKey);wrap.appendChild(actions);
+    const testKey=document.createElement('button');testKey.textContent='检测 API 连接';testKey.onclick=async()=>{testKey.disabled=true;$('status').textContent='正在检测 OpenRouter API……';const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),10000);try{const response=await fetch('https://openrouter.ai/api/v1/models',{method:'GET',cache:'no-store',signal:controller.signal});$('status').textContent='已连接到 OpenRouter API（HTTP '+response.status+'）。这只证明浏览器能读取模型列表；尚未验证带密钥的聊天 POST 请求。没有发送 API Key、聊天内容或本地记忆。'}catch(err){$('status').textContent=err.name==='AbortError'?'连接检测超时。请检查网络或稍后重试。':err instanceof TypeError?'浏览器未能完成 API 请求。Safari 的此类错误无法单独区分网络、DNS、TLS 或跨域（CORS）问题。没有发送 API Key、聊天内容或本地记忆。':'连接检测失败：'+err.message}finally{clearTimeout(timeout);testKey.disabled=false;}}; 
+    actions.append(saveKey,clearKey,testKey);wrap.appendChild(actions);
+    const testInfo=document.createElement('div');testInfo.className='hint';testInfo.textContent='连接检测只读取 OpenRouter 的公开模型列表，不发送密钥、聊天内容或本地记忆；检测成功也不代表聊天 POST 一定成功。';wrap.appendChild(testInfo);
     const link=document.createElement('a');link.href='https://openrouter.ai/keys';link.target='_blank';link.rel='noopener noreferrer';link.textContent='打开 OpenRouter 创建 API Key';link.style.color='#a9c8ff';wrap.appendChild(link);
     const model=document.createElement('div');model.className='hint';model.textContent='模型路由：openrouter/free（自动选择当前可用的免费模型）。';wrap.appendChild(model);
     p.appendChild(wrap);
@@ -104,7 +106,7 @@
         answer=await askSadan(value,false);
       }
       state.messages.push({role:'assistant',content:answer,at:new Date().toISOString()});save();render();$('status').textContent='Sadan 已回复。对话保存在这台设备的浏览器中。'
-    }catch(err){bubble('system','这次没有成功连接模型：'+err.message+'。你的消息仍保存在本机，可以稍后重试。');$('status').textContent='模型请求失败；请检查网络、密钥或免费额度。'}
+    }catch(err){const detail=err instanceof TypeError?'Safari 未能完成与 OpenRouter 的请求（可能是网络、DNS、TLS 或跨域 CORS 问题；仅凭 TypeError 无法确定具体原因）。':err.message;bubble('system','这次没有成功连接模型：'+detail+'。你的消息仍保存在本机，可以稍后重试。');$('status').textContent='模型请求失败；可先在“AI 设置”中使用“检测 API 连接”，再检查密钥或免费额度。'}
     finally{sending=false;$('input').disabled=false;$('form').querySelector('button').disabled=false;$('input').focus();}
   });
   $('memBtn').onclick=()=>{const p=$('panel');p.replaceChildren();const wrap=document.createElement('div');wrap.className='panel';const h=document.createElement('strong');h.textContent='本机记忆';wrap.appendChild(h);const input=document.createElement('textarea');input.placeholder='写下希望 Sadan 记住的内容';input.rows=3;wrap.appendChild(input);const add=document.createElement('button');add.textContent='保存记忆';add.onclick=()=>{const v=input.value.trim();if(!v)return;state.memories.push({content:v,at:new Date().toISOString()});save();showMemories();};wrap.appendChild(add);const list=document.createElement('div');list.id='memoryList';wrap.appendChild(list);p.appendChild(wrap);showMemories()};
