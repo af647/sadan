@@ -123,7 +123,7 @@ The published frontend is publicly reachable; the private source repository rema
 
 ## AI chat (optional, bring your own free-tier key)
 
-The window-mode page sends chat requests to the Sadan FastAPI proxy, which calls OpenRouter's OpenAI-compatible chat API server-side. The default route is `openrouter/free`; availability and quality depend on the free models currently offered and their rate limits. The proxy allows CORS only from the Sadan static-site origin.
+The window-mode page sends chat requests to the Sadan FastAPI proxy, which calls OpenRouter's OpenAI-compatible chat API server-side. The proxy hard-codes `openrouter/free` server-side (the browser cannot choose a model), which OpenRouter documents as routing only to free-variant models. It sets a 512-token output cap and has no paid-model fallback. If no free endpoint is available or the free route is rate-limited, the request fails instead of switching to a paid model. This is designed for zero model-inference cost under OpenRouter's current published policy, not an absolute guarantee against future provider billing-policy changes; the user should keep Auto Top-Up disabled and avoid adding credits/payment methods. The proxy allows CORS only from the Sadan static-site origin.
 
 1. Open **AI 设置** in the Sadan page.
 2. Create an API key at https://openrouter.ai/keys and paste it into the password field.
