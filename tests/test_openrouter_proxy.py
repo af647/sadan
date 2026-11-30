@@ -42,6 +42,38 @@ class OpenRouterProxyTests(unittest.TestCase):
         )
         self.assertEqual(result, {"content": "连接成功。", "model": "free/test-model"})
 
+    def test_non_ascii_api_key_is_rejected_before_http_client(self):
+        payload = main.OpenRouterProxyInput(
+            api_key="sk-or-v1-test-key-含中文",
+            messages=[main.ProxyMessage(role="user", content="test")],
+            require_zdr=True,
+        )
+        with patch.object(main, "OpenAI") as client_factory:
+            with self.assertRaises(main.HTTPException) as raised:
+                main.openrouter_chat_proxy(payload)
+        self.assertEqual(raised.exception.status_code, 400)
+        self.assertIn("重新复制", raised.exception.detail)
+        client_factory.assert_not_called()
+
+    def test_api_key_surrounding_whitespace_is_trimmed(self):
+        fake_response = SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+            model="free/test-model",
+        )
+        fake_client = SimpleNamespace(
+            chat=SimpleNamespace(
+                completions=SimpleNamespace(create=lambda **kwargs: fake_response)
+            )
+        )
+        payload = main.OpenRouterProxyInput(
+            api_key="  sk-or-v1-test-key-not-real  ",
+            messages=[main.ProxyMessage(role="user", content="test")],
+            require_zdr=True,
+        )
+        with patch.object(main, "OpenAI") as client_factory:
+            main.openrouter_chat_proxy(payload)
+        self.assertEqual(client_factory.call_args.kwargs["api_key"], "sk-or-v1-test-key-not-real")
+
     def test_proxy_fallback_keeps_collection_denied_without_zdr(self):
         captured = {}
         fake_response = SimpleNamespace(
