@@ -13,7 +13,7 @@ from .db import connect, initialize
 from .personality import build_system_prompt
 from .memory import rank_memories, suggest_memories
 
-app = FastAPI(title="Sadan", version="0.4.0", description="A personal AI assistant with persistent memory.")
+app = FastAPI(title="Sadan", version="0.5.0", description="A personal AI assistant with persistent memory.")
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 bearer = HTTPBearer(auto_error=False)
 
@@ -25,6 +25,16 @@ class MessageInput(BaseModel):
 class MemoryInput(BaseModel):
     content: str = Field(min_length=1, max_length=4000)
     category: str = Field(default="general", min_length=1, max_length=40)
+
+
+class TaskInput(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    description: str = Field(default="", max_length=4000)
+
+
+class TaskFinishInput(BaseModel):
+    status: str = Field(pattern="^(completed|failed)$")
+    result: str = Field(default="", max_length=8000)
 
 
 def require_access_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
@@ -42,7 +52,7 @@ def on_startup() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sadan", "version": "0.4.0"}
+    return {"status": "ok", "service": "sadan", "version": "0.5.0"}
 
 
 @app.get("/api/conversations", dependencies=[Depends(require_access_token)])
@@ -137,6 +147,83 @@ def delete_memory(memory_id: int):
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Memory not found")
     return {"deleted": True}
+
+
+@app.get("/api/tasks", dependencies=[Depends(require_access_token)])
+def list_tasks():
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, title, description, status, result, created_at, updated_at "
+            "FROM tasks ORDER BY id DESC LIMIT 100"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/tasks", dependencies=[Depends(require_access_token)])
+def create_task(payload: TaskInput):
+    with connect() as db:
+        cursor = db.execute(
+            "INSERT INTO tasks (title, description) VALUES (?, ?)",
+            (payload.title.strip(), payload.description.strip()),
+        )
+        row = db.execute(
+            "SELECT id, title, description, status, result, created_at, updated_at FROM tasks WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+    return dict(row)
+
+
+@app.post("/api/tasks/claim", dependencies=[Depends(require_access_token)])
+def claim_next_task():
+    # A future cloud worker can poll this endpoint. Claiming is atomic so two
+    # workers cannot take the same queued task.
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        row = db.execute(
+            "SELECT id FROM tasks WHERE status = 'queued' ORDER BY id LIMIT 1"
+        ).fetchone()
+        if row is None:
+            return {"task": None}
+        db.execute(
+            "UPDATE tasks SET status = 'in_progress', updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status = 'queued'",
+            (row["id"],),
+        )
+        task = db.execute(
+            "SELECT id, title, description, status, created_at, updated_at FROM tasks WHERE id = ?",
+            (row["id"],),
+        ).fetchone()
+    return {"task": dict(task)}
+
+
+@app.post("/api/tasks/{task_id}/finish", dependencies=[Depends(require_access_token)])
+def finish_task(task_id: int, payload: TaskFinishInput):
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE tasks SET status = ?, result = ?, updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status = 'in_progress'",
+            (payload.status, payload.result, task_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=409, detail="Task is not currently in progress")
+        row = db.execute(
+            "SELECT id, title, description, status, result, created_at, updated_at FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+    return dict(row)
+
+
+@app.post("/api/tasks/{task_id}/cancel", dependencies=[Depends(require_access_token)])
+def cancel_task(task_id: int):
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE tasks SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status = 'queued'",
+            (task_id,),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=409, detail="Only queued tasks can be cancelled")
+    return {"cancelled": True}
 
 
 @app.get("/api/memory-suggestions", dependencies=[Depends(require_access_token)])
