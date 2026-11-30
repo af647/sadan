@@ -37,6 +37,15 @@ def initialize() -> None:
                 category TEXT NOT NULL DEFAULT 'general',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS memory_suggestions (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                message_id INTEGER REFERENCES messages(id) ON DELETE SET NULL,
+                content TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'general',
+                status TEXT NOT NULL DEFAULT 'pending'
+                    CHECK(status IN ('pending', 'approved', 'rejected')),
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
         columns = {
