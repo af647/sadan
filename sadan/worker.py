@@ -134,7 +134,7 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
             if _is_cancelled(task["id"], worker_id):
                 return
             result = _generate_step(client, task, step, progress)
-            if _is_cancelled(task["id"]):
+            if _is_cancelled(task["id"], worker_id):
                 return
             progress.append(
                 {
