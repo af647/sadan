@@ -33,7 +33,7 @@ def claim_task(worker_id: str):
         db.execute("BEGIN IMMEDIATE")
         db.execute(
             "UPDATE tasks SET status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END, "
-            "lease_until = '', updated_at = CURRENT_TIMESTAMP, "
+            "lease_until = '', lease_owner = '', updated_at = CURRENT_TIMESTAMP, "
             "last_error = CASE WHEN attempts >= ? THEN 'Worker lease expired after maximum attempts' "
             "ELSE 'Worker lease expired; task returned to queue' END "
             "WHERE status = 'in_progress' AND lease_until != '' "
@@ -50,33 +50,38 @@ def claim_task(worker_id: str):
         task_id = row["id"]
         db.execute(
             "UPDATE tasks SET status = 'in_progress', attempts = attempts + 1, "
-            "lease_until = datetime('now', ?), last_error = '', updated_at = CURRENT_TIMESTAMP "
-            "WHERE id = ? AND status = 'queued' AND plan_status = 'approved'",
-            (f"+{LEASE_SECONDS} seconds", task_id),
+            "lease_until = datetime('now', ?), lease_owner = ?, last_error = '', "
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'queued' "
+            "AND plan_status = 'approved'",
+            (f"+{LEASE_SECONDS} seconds", worker_id, task_id),
         )
         task = db.execute(
-            "SELECT id, title, description, plan_json, progress_json, attempts, status "
+            "SELECT id, title, description, plan_json, progress_json, attempts, status, lease_owner "
             "FROM tasks WHERE id = ?",
             (task_id,),
         ).fetchone()
     return dict(task) if task else None
 
 
-def _is_cancelled(task_id: int) -> bool:
+def _is_cancelled(task_id: int, worker_id: str) -> bool:
     with connect() as db:
-        row = db.execute("SELECT status FROM tasks WHERE id = ?", (task_id,)).fetchone()
-    return row is None or row["status"] == "cancelled"
+        row = db.execute(
+            "SELECT status, lease_owner FROM tasks WHERE id = ?", (task_id,)
+        ).fetchone()
+    return row is None or row["status"] != "in_progress" or row["lease_owner"] != worker_id
 
 
 def _save_progress(task_id: int, progress: list[dict], worker_id: str) -> bool:
     with connect() as db:
         cursor = db.execute(
             "UPDATE tasks SET progress_json = ?, lease_until = datetime('now', ?), "
-            "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'in_progress'",
+            "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'in_progress' "
+            "AND lease_owner = ?",
             (
                 json.dumps(progress, ensure_ascii=False),
                 f"+{LEASE_SECONDS} seconds",
                 task_id,
+                worker_id,
             ),
         )
     return cursor.rowcount == 1
@@ -126,7 +131,7 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
         for step in steps:
             if step.get("title") in completed_titles:
                 continue
-            if _is_cancelled(task["id"]):
+            if _is_cancelled(task["id"], worker_id):
                 return
             result = _generate_step(client, task, step, progress)
             if _is_cancelled(task["id"]):
@@ -149,8 +154,8 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
             db.execute(
                 "UPDATE tasks SET status = 'completed', result = ?, progress_json = ?, "
                 "lease_until = '', updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND status = 'in_progress'",
-                (summary, json.dumps(progress, ensure_ascii=False), task["id"]),
+                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ?",
+                (summary, json.dumps(progress, ensure_ascii=False), task["id"], worker_id),
             )
     except Exception as exc:
         logger.exception("Task %s failed", task.get("id"))
@@ -158,9 +163,9 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
             db.execute(
                 "UPDATE tasks SET status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END, "
                 "lease_until = CASE WHEN attempts >= ? THEN '' ELSE datetime('now', '+60 seconds') END, "
-                "last_error = ?, updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND status = 'in_progress'",
-                (MAX_ATTEMPTS, MAX_ATTEMPTS, type(exc).__name__, task["id"]),
+                "lease_owner = '', last_error = ?, updated_at = CURRENT_TIMESTAMP "
+                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ?",
+                (MAX_ATTEMPTS, MAX_ATTEMPTS, type(exc).__name__, task["id"], worker_id),
             )
 
 
@@ -173,6 +178,7 @@ def run_forever() -> None:
     client = OpenAI(
         api_key=api_key,
         base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        timeout=max(10, min(120, LEASE_SECONDS * 0.5)),
     )
     logger.info("Sadan worker %s started; polling every %ss", worker_id, POLL_SECONDS)
     while True:
