@@ -11,6 +11,7 @@ def connect() -> sqlite3.Connection:
     connection = sqlite3.connect(path)
     connection.row_factory = sqlite3.Row
     connection.execute("PRAGMA foreign_keys = ON")
+    connection.execute("PRAGMA busy_timeout = 10000")
     return connection
 
 
@@ -59,6 +60,7 @@ def initialize() -> None:
                 progress_json TEXT NOT NULL DEFAULT '[]',
                 attempts INTEGER NOT NULL DEFAULT 0,
                 lease_until TEXT NOT NULL DEFAULT '',
+                lease_owner TEXT NOT NULL DEFAULT '',
                 last_error TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -78,6 +80,7 @@ def initialize() -> None:
             ("progress_json", "TEXT NOT NULL DEFAULT '[]'"),
             ("attempts", "INTEGER NOT NULL DEFAULT 0"),
             ("lease_until", "TEXT NOT NULL DEFAULT ''"),
+            ("lease_owner", "TEXT NOT NULL DEFAULT ''"),
             ("last_error", "TEXT NOT NULL DEFAULT ''"),
         ):
             if column not in task_columns:
