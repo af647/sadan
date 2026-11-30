@@ -56,6 +56,10 @@ def initialize() -> None:
                 plan_json TEXT NOT NULL DEFAULT '',
                 plan_status TEXT NOT NULL DEFAULT 'unplanned'
                     CHECK(plan_status IN ('unplanned', 'pending', 'approved')),
+                progress_json TEXT NOT NULL DEFAULT '[]',
+                attempts INTEGER NOT NULL DEFAULT 0,
+                lease_until TEXT NOT NULL DEFAULT '',
+                last_error TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
@@ -70,6 +74,14 @@ def initialize() -> None:
             db.execute(
                 "ALTER TABLE tasks ADD COLUMN plan_status TEXT NOT NULL DEFAULT 'unplanned'"
             )
+        for column, definition in (
+            ("progress_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("attempts", "INTEGER NOT NULL DEFAULT 0"),
+            ("lease_until", "TEXT NOT NULL DEFAULT ''"),
+            ("last_error", "TEXT NOT NULL DEFAULT ''"),
+        ):
+            if column not in task_columns:
+                db.execute(f"ALTER TABLE tasks ADD COLUMN {column} {definition}")
 
         columns = {
             row["name"] for row in db.execute("PRAGMA table_info(memories)").fetchall()
