@@ -53,11 +53,24 @@ def initialize() -> None:
                 status TEXT NOT NULL DEFAULT 'queued'
                     CHECK(status IN ('queued', 'in_progress', 'completed', 'failed', 'cancelled')),
                 result TEXT NOT NULL DEFAULT '',
+                plan_json TEXT NOT NULL DEFAULT '',
+                plan_status TEXT NOT NULL DEFAULT 'unplanned'
+                    CHECK(plan_status IN ('unplanned', 'pending', 'approved')),
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
             """
         )
+        task_columns = {
+            row["name"] for row in db.execute("PRAGMA table_info(tasks)").fetchall()
+        }
+        if "plan_json" not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN plan_json TEXT NOT NULL DEFAULT ''")
+        if "plan_status" not in task_columns:
+            db.execute(
+                "ALTER TABLE tasks ADD COLUMN plan_status TEXT NOT NULL DEFAULT 'unplanned'"
+            )
+
         columns = {
             row["name"] for row in db.execute("PRAGMA table_info(memories)").fetchall()
         }
