@@ -42,7 +42,7 @@ class ProxyMessage(BaseModel):
 class OpenRouterProxyInput(BaseModel):
     api_key: str = Field(min_length=20, max_length=256)
     messages: list[ProxyMessage] = Field(min_length=1, max_length=24)
-    require_zdr: bool = True
+    require_zdr: bool = False
 
 
 class MemoryInput(BaseModel):
