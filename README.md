@@ -6,7 +6,7 @@ Sadan is a personal AI assistant project focused on a distinctive, emotionally n
 
 - FastAPI backend and SQLite conversation persistence.
 - OpenAI-compatible model endpoint configured only on the server.
-- Private bearer-token gate for conversation and memory API routes.
+- Private bearer-token gate for conversation, memory, and task API routes.
 - Categorized long-term memories with review and deletion.
 - Conservative memory suggestions from explicit preference/goal/self-description phrases; suggestions require user approval.
 - Lightweight Chinese/English lexical relevance ranking so only a small set of related saved memories is added to each model prompt.
