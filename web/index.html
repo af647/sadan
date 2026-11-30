@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#10131a">
+  <title>Sadan</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#10131a;color:#f4f5f7}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}.top{padding:18px 18px 12px;border-bottom:1px solid #292e39;display:flex;align-items:center;justify-content:space-between}.brand{font-size:21px;font-weight:700;letter-spacing:.3px}.sub{font-size:12px;color:#9ba3b4;margin-top:3px}.actions{display:flex;gap:8px}button{border:1px solid #394152;background:#202633;color:#f4f5f7;border-radius:12px;padding:10px 13px;font-size:14px}button:disabled{opacity:.5}main{width:100%;max-width:850px;margin:0 auto;flex:1;display:flex;flex-direction:column;padding:16px;gap:12px}.status{font-size:12px;color:#aab2c1;min-height:18px}.messages{flex:1;display:flex;flex-direction:column;gap:12px;padding:8px 0 20px}.empty{margin:auto;text-align:center;color:#aab2c1;line-height:1.7}.bubble{max-width:88%;padding:12px 14px;border-radius:16px;white-space:pre-wrap;line-height:1.55;overflow-wrap:anywhere}.user{align-self:flex-end;background:#354a6a}.assistant{align-self:flex-start;background:#222936;border:1px solid #303847}.composer{display:flex;gap:9px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}.composer textarea{flex:1;min-height:48px;max-height:150px;resize:vertical;border:1px solid #394152;background:#1b212c;color:#fff;border-radius:14px;padding:13px;font:inherit}.hint{font-size:11px;color:#818b9c;padding-bottom:10px}@media(min-width:700px){main{padding:24px}}
+  </style>
+</head>
+<body>
+  <header class="top"><div><div class="brand">Sadan</div><div class="sub">独立 AI 助手 · 初始开发版</div></div><div class="actions"><button id="newChat">新对话</button><button id="memories">记忆</button></div></header>
+  <main><div class="status" id="status">正在连接 Sadan…</div><section class="messages" id="messages"><div class="empty">你好，我是 Sadan。<br>这是独立项目的第一版界面。</div></section><form class="composer" id="form"><textarea id="input" placeholder="发送消息…" maxlength="12000" required></textarea><button id="send" type="submit">发送</button></form><div class="hint">对话保存在部署服务器的 SQLite 数据库中。请勿在未配置访问保护的公开服务器上部署。</div></main>
+  <script>
+    const $=id=>document.getElementById(id);let currentId=null;
+    async function api(path,options={}){const r=await fetch(path,{headers:{'Content-Type':'application/json'},...options});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.detail||`HTTP ${r.status}`);return data}
+    function bubble(role,content){const el=document.createElement('div');el.className=`bubble ${role}`;el.textContent=content;$('messages').appendChild(el);el.scrollIntoView({block:'end',behavior:'smooth'});}
+    async function loadMessages(){ $('messages').innerHTML='';if(!currentId)return;const rows=await api(`/api/conversations/${currentId}/messages`);if(!rows.length){$('messages').innerHTML='<div class="empty">新对话已经准备好。<br>你可以从这里开始。</div>';return}rows.forEach(m=>bubble(m.role,m.content));}
+    async function newChat(){const c=await api('/api/conversations',{method:'POST'});currentId=c.id;await loadMessages();$('status').textContent='已连接 · 新对话';}
+    $('form').addEventListener('submit',async e=>{e.preventDefault();const text=$('input').value.trim();if(!text)return;if(!currentId)await newChat();$('input').value='';$('send').disabled=true;$('status').textContent='Sadan 正在思考…';bubble('user',text);try{const answer=await api(`/api/conversations/${currentId}/messages`,{method:'POST',body:JSON.stringify({content:text})});bubble('assistant',answer.content);$('status').textContent='已保存';}catch(err){bubble('assistant',`暂时无法回复：${err.message}`);$('status').textContent='连接或配置异常';}finally{$('send').disabled=false;$('input').focus();}});
+    $('newChat').onclick=()=>newChat().catch(e=>$('status').textContent=e.message);
+    $('memories').onclick=async()=>{try{const items=await api('/api/memories');const text=prompt('当前已保存的记忆：\n'+(items.map(x=>`${x.id}. ${x.content}`).join('\n')||'（暂无）')+'\n\n输入一条新记忆以保存；留空取消。');if(text&&text.trim()){await api('/api/memories',{method:'POST',body:JSON.stringify({content:text.trim()})});alert('已保存这条记忆。');}}catch(e){alert(e.message)}};
+    api('/api/health').then(()=>newChat()).catch(e=>$('status').textContent=`服务未启动：${e.message}`);
+  </script>
+</body>
+</html>
