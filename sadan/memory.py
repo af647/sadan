@@ -3,7 +3,6 @@
 Suggestions are never promoted to long-term memory without user approval.
 """
 import re
-from collections import Counter
 
 # These cues identify statements the user appears to be explicitly sharing as
 # stable preferences, goals, or self-descriptions. This is a suggestion system,
