@@ -11,8 +11,9 @@ from pydantic import BaseModel, Field
 
 from .db import connect, initialize
 from .personality import build_system_prompt
+from .memory import rank_memories, suggest_memories
 
-app = FastAPI(title="Sadan", version="0.3.0", description="A personal AI assistant with persistent memory.")
+app = FastAPI(title="Sadan", version="0.4.0", description="A personal AI assistant with persistent memory.")
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 bearer = HTTPBearer(auto_error=False)
 
@@ -41,7 +42,7 @@ def on_startup() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sadan", "version": "0.3.0"}
+    return {"status": "ok", "service": "sadan", "version": "0.4.0"}
 
 
 @app.get("/api/conversations", dependencies=[Depends(require_access_token)])
@@ -78,10 +79,26 @@ def send_message(conversation_id: int, payload: MessageInput):
             raise HTTPException(status_code=404, detail="Conversation not found")
         db.execute("INSERT INTO messages (conversation_id, role, content) VALUES (?, 'user', ?)", (conversation_id, payload.content))
         history = db.execute("SELECT role, content FROM messages WHERE conversation_id = ? ORDER BY id DESC LIMIT 30", (conversation_id,)).fetchall()
-        memories = db.execute("SELECT category, content FROM memories ORDER BY id DESC LIMIT 50").fetchall()
+        saved_memories = db.execute("SELECT category, content FROM memories ORDER BY id DESC").fetchall()
+        suggestion_rows = suggest_memories(payload.content)
+        user_message_id = db.execute(
+            "SELECT id FROM messages WHERE conversation_id = ? AND role = 'user' ORDER BY id DESC LIMIT 1",
+            (conversation_id,),
+        ).fetchone()["id"]
+        for suggestion in suggestion_rows:
+            exists = db.execute(
+                "SELECT id FROM memory_suggestions WHERE status = 'pending' AND content = ?",
+                (suggestion["content"],),
+            ).fetchone()
+            if not exists:
+                db.execute(
+                    "INSERT INTO memory_suggestions (message_id, category, content) VALUES (?, ?, ?)",
+                    (user_message_id, suggestion["category"], suggestion["content"]),
+                )
         db.execute("UPDATE conversations SET updated_at = CURRENT_TIMESTAMP WHERE id = ?", (conversation_id,))
         db.commit()
 
+    memories = rank_memories(payload.content, saved_memories, limit=8)
     messages = [{"role": "system", "content": build_system_prompt(memories)}]
     messages.extend({"role": row["role"], "content": row["content"]} for row in reversed(history))
     try:
@@ -120,6 +137,51 @@ def delete_memory(memory_id: int):
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Memory not found")
     return {"deleted": True}
+
+
+@app.get("/api/memory-suggestions", dependencies=[Depends(require_access_token)])
+def list_memory_suggestions():
+    with connect() as db:
+        rows = db.execute(
+            "SELECT id, category, content, status, created_at FROM memory_suggestions "
+            "WHERE status = 'pending' ORDER BY id DESC LIMIT 100"
+        ).fetchall()
+    return [dict(row) for row in rows]
+
+
+@app.post("/api/memory-suggestions/{suggestion_id}/approve", dependencies=[Depends(require_access_token)])
+def approve_memory_suggestion(suggestion_id: int):
+    with connect() as db:
+        suggestion = db.execute(
+            "SELECT id, category, content, status FROM memory_suggestions WHERE id = ?",
+            (suggestion_id,),
+        ).fetchone()
+        if suggestion is None:
+            raise HTTPException(status_code=404, detail="Suggestion not found")
+        if suggestion["status"] != "pending":
+            raise HTTPException(status_code=409, detail="Suggestion has already been reviewed")
+        cursor = db.execute(
+            "INSERT INTO memories (category, content) VALUES (?, ?)",
+            (suggestion["category"], suggestion["content"]),
+        )
+        db.execute("UPDATE memory_suggestions SET status = 'approved' WHERE id = ?", (suggestion_id,))
+        row = db.execute(
+            "SELECT id, category, content, created_at FROM memories WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+    return dict(row)
+
+
+@app.post("/api/memory-suggestions/{suggestion_id}/reject", dependencies=[Depends(require_access_token)])
+def reject_memory_suggestion(suggestion_id: int):
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE memory_suggestions SET status = 'rejected' WHERE id = ? AND status = 'pending'",
+            (suggestion_id,),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Pending suggestion not found")
+    return {"rejected": True}
 
 
 if WEB_DIR.exists():
