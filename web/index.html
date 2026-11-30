@@ -10,7 +10,7 @@
   </style>
 </head>
 <body>
-  <header class="top"><div><div class="brand">Sadan</div><div class="sub">独立 AI 助手 · 0.5 任务队列</div></div><div class="actions"><button id="newChat">新对话</button><button id="memories">记忆</button><button id="tasks">任务</button></div></header>
+  <header class="top"><div><div class="brand">Sadan</div><div class="sub">独立 AI 助手 · 0.7 后台执行器</div></div><div class="actions"><button id="newChat">新对话</button><button id="memories">记忆</button><button id="tasks">任务</button></div></header>
   <main><div class="status" id="status">正在连接 Sadan…</div><section class="messages" id="messages"><div class="empty">你好，我是 Sadan。<br>我会记住经过确认保存的事情。</div></section><form class="composer" id="form"><textarea id="input" placeholder="发送消息…" maxlength="12000" required></textarea><button id="send" type="submit">发送</button></form><div class="hint">私有访问已启用。请勿将访问令牌分享给他人。</div></main>
   <script>
     const $=id=>document.getElementById(id);let currentId=null;let token=sessionStorage.getItem('sadan_token')||'';
