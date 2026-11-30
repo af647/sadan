@@ -101,3 +101,8 @@ Open `web/local.html` in a browser to inspect the prototype. To use it as a conv
 - Local storage write failures are surfaced so the user can export a backup rather than silently assuming data was saved.
 
 The lexical retriever is intentionally lightweight and is not semantic search. No model inference is included yet. On iOS versions before Safari 26, WebGPU-based browser inference is not a dependable option; a WebAssembly-based runtime is a possible fallback, but model size, download time, memory use, and generation speed must be tested on the actual phone before selecting it.
+
+
+### iPhone capability diagnostic
+
+Open `web/device-check.html` in a secure browser origin to inspect WebAssembly, SIMD, SharedArrayBuffer, cross-origin isolation, WebGPU, and estimated browser storage. The page performs local feature checks only: it does not download a model, contact a server, or collect chat/memory data. Its storage quota estimate is not a measurement of available RAM and does not prove that a model will fit. A real model load and generation benchmark on the target iPhone is still required.
