@@ -110,27 +110,27 @@ Open `web/device-check.html` in a secure browser origin to inspect WebAssembly, 
 
 ### Free static preview deployment (Render)
 
-The repository includes a Render Blueprint for a static-only preview. It publishes only `web-static/`, not the Python backend, worker, database, environment files, or the original API-connected 0.7 interface. The static preview is the local-storage prototype and the device diagnostic page only.
+The window-mode frontend is published as a Render static site from `web-static/`. A separate Render free Web Service runs the FastAPI backend as a narrow OpenRouter proxy. The backend is not bundled into the public static files.
 
-To deploy:
-1. Connect the GitHub account to Render and authorize access to the private `af647/sadan` repository.
-2. In Render, create a new Blueprint using this repository and select branch `feature/0.8-window-mode`.
-3. Review the proposed resource before deploying. It should create only the static site `sadan-window-preview`; do not add a web service, database, worker, or paid plan.
-4. Render will publish the `web-static/` directory and provide an HTTPS `onrender.com` URL.
+The static site and proxy are:
+- Frontend: `https://sadan-window-preview.onrender.com`
+- Proxy API: `https://sadan-openrouter-proxy.onrender.com`
 
-Render static sites have a free option, but monthly bandwidth and build-pipeline allowances apply. Do not add a payment method for this preview unless you explicitly decide to. The published website is publicly reachable; the private source repository remains private, but the deployed HTML/JavaScript can be viewed by visitors. Chat messages and memories remain in each visitor's own browser storage and are not sent to Render by this static prototype. Do not put secrets or API keys in the static files.
+Both services use the `feature/0.8-window-mode` branch and auto-deploy on commits. The proxy is configured on Render's free plan in Singapore. Free Web Services sleep after inactivity and can take time to wake on the next request. No paid instance, database, or persistent disk is configured for this proxy.
+
+The published frontend is publicly reachable; the private source repository remains private, but deployed HTML/JavaScript can be viewed by visitors. Local chat history and memories remain in each user's browser storage. When AI chat is used, the API key, prompt, recent context, and matching memories are sent over HTTPS to the user's own Sadan proxy, then forwarded to OpenRouter and the selected model provider. The proxy code does not intentionally write API keys or prompt contents to the database or application logs. Standard hosting request metadata may still be processed by Render. Do not send highly sensitive information.
 
 
 ## AI chat (optional, bring your own free-tier key)
 
-The window-mode page can connect directly from the browser to OpenRouter's OpenAI-compatible chat API. The default route is `openrouter/free`; availability and quality depend on the free models currently offered and their rate limits.
+The window-mode page sends chat requests to the Sadan FastAPI proxy, which calls OpenRouter's OpenAI-compatible chat API server-side. The default route is `openrouter/free`; availability and quality depend on the free models currently offered and their rate limits. The proxy allows CORS only from the Sadan static-site origin.
 
 1. Open **AI 设置** in the Sadan page.
 2. Create an API key at https://openrouter.ai/keys and paste it into the password field.
 3. Select **仅本次打开期间使用**. The key is held in page memory only; it is not written to localStorage or sent to this repository. Reloading or closing the page clears it.
 4. Confirm the data-transfer notice before the first request.
 
-Messages, the recent conversation context, and matching local memories are sent to OpenRouter and forwarded to the selected model provider. Requests first ask OpenRouter to use zero-data-retention (ZDR) endpoints and deny data collection. If no ZDR endpoint is available, the page asks for your explicit consent before retrying with data collection denied but without the strict ZDR requirement. That fallback is not zero retention: some providers may temporarily retain content for safety or abuse review. Account-wide ZDR settings may still block the fallback. Provider practices can vary. Do not send passwords, identity documents, financial credentials, or other highly sensitive information. Review OpenRouter's and the selected model provider's current terms before use.
+The API key, messages, recent conversation context, and matching local memories are sent over HTTPS to the Sadan proxy hosted on Render, then forwarded to OpenRouter and the selected model provider. The key remains in page memory in the browser and is not stored in localStorage or in the Sadan database. The proxy handles it in request memory only. Requests first ask OpenRouter to use zero-data-retention (ZDR) endpoints and deny data collection. If no ZDR endpoint is available, the page asks for your explicit consent before retrying with data collection denied but without the strict ZDR requirement. That fallback is not zero retention: some providers may temporarily retain content for safety or abuse review. Account-wide ZDR settings may still block the fallback. Provider practices can vary. Do not send passwords, identity documents, financial credentials, or other highly sensitive information. Review OpenRouter's and the selected model provider's current terms before use.
 
-Free model availability, quotas, and quality are not guaranteed. No payment or automatic top-up is configured. The static site does not store API keys and does not proxy requests through a Sadan server.
+Free model availability, quotas, and quality are not guaranteed. No payment or automatic top-up is configured. The proxy does not intentionally persist API keys or prompts. Render's free Web Service may sleep after inactivity; the first request after sleep can be delayed.
 
