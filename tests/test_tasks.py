@@ -28,7 +28,23 @@ class TaskQueueTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual(task["status"], "queued")
             connection.execute(
-                "UPDATE tasks SET status = 'in_progress' WHERE id = ? AND status = 'queued'",
+                "UPDATE tasks SET plan_json = ?, plan_status = 'pending' WHERE id = ?",
+                ('[{"title":"步骤一","detail":"先确认目标"}]', task_id),
+            )
+            # A generated plan must be explicitly approved before a worker can claim it.
+            pending_claim = connection.execute(
+                "UPDATE tasks SET status = 'in_progress' WHERE id = ? "
+                "AND status = 'queued' AND plan_status = 'approved'",
+                (task_id,),
+            )
+            self.assertEqual(pending_claim.rowcount, 0)
+            connection.execute(
+                "UPDATE tasks SET plan_status = 'approved' WHERE id = ? AND plan_status = 'pending'",
+                (task_id,),
+            )
+            connection.execute(
+                "UPDATE tasks SET status = 'in_progress' WHERE id = ? "
+                "AND status = 'queued' AND plan_status = 'approved'",
                 (task_id,),
             )
             claimed = connection.execute(
@@ -36,7 +52,7 @@ class TaskQueueTests(unittest.TestCase):
             ).fetchone()
             self.assertEqual(claimed["status"], "in_progress")
             cursor = connection.execute(
-                "UPDATE tasks SET status = 'in_progress' WHERE id = ? AND status = 'queued'",
+                "UPDATE tasks SET status = 'in_progress' WHERE id = ? AND status = 'queued' AND plan_status = 'approved'",
                 (task_id,),
             )
             self.assertEqual(cursor.rowcount, 0)
