@@ -270,7 +270,7 @@ def approve_task_plan(task_id: int):
 
 @app.post("/api/tasks/claim", dependencies=[Depends(require_access_token)])
 def claim_next_task():
-    task = claim_worker_task("api-worker")
+    task = claim_worker_task(f"api-{secrets.token_hex(8)}")
     return {"task": task}
 
 
@@ -278,7 +278,7 @@ def claim_next_task():
 def finish_task(task_id: int, payload: TaskFinishInput):
     with connect() as db:
         cursor = db.execute(
-            "UPDATE tasks SET status = ?, result = ?, lease_until = '', updated_at = CURRENT_TIMESTAMP "
+            "UPDATE tasks SET status = ?, result = ?, lease_until = '', lease_owner = '', updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND status = 'in_progress'",
             (payload.status, payload.result, task_id),
         )
@@ -295,7 +295,7 @@ def finish_task(task_id: int, payload: TaskFinishInput):
 def cancel_task(task_id: int):
     with connect() as db:
         cursor = db.execute(
-            "UPDATE tasks SET status = 'cancelled', lease_until = '', updated_at = CURRENT_TIMESTAMP "
+            "UPDATE tasks SET status = 'cancelled', lease_until = '', lease_owner = '', updated_at = CURRENT_TIMESTAMP "
             "WHERE id = ? AND status IN ('queued', 'in_progress')",
             (task_id,),
         )
