@@ -119,3 +119,18 @@ To deploy:
 4. Render will publish the `web-static/` directory and provide an HTTPS `onrender.com` URL.
 
 Render static sites have a free option, but monthly bandwidth and build-pipeline allowances apply. Do not add a payment method for this preview unless you explicitly decide to. The published website is publicly reachable; the private source repository remains private, but the deployed HTML/JavaScript can be viewed by visitors. Chat messages and memories remain in each visitor's own browser storage and are not sent to Render by this static prototype. Do not put secrets or API keys in the static files.
+
+
+## AI chat (optional, bring your own free-tier key)
+
+The window-mode page can connect directly from the browser to OpenRouter's OpenAI-compatible chat API. The default route is `openrouter/free`; availability and quality depend on the free models currently offered and their rate limits.
+
+1. Open **AI 设置** in the Sadan page.
+2. Create an API key at https://openrouter.ai/keys and paste it into the password field.
+3. Select **仅本次打开期间使用**. The key is held in page memory only; it is not written to localStorage or sent to this repository. Reloading or closing the page clears it.
+4. Confirm the data-transfer notice before the first request.
+
+Messages, the recent conversation context, and matching local memories are sent to OpenRouter and forwarded to the selected model provider. Requests ask OpenRouter to require zero-data-retention endpoints and deny data collection; this is not an absolute privacy guarantee, and provider practices can vary. Do not send passwords, identity documents, financial credentials, or other highly sensitive information. Review OpenRouter's and the selected model provider's current terms before use.
+
+Free model availability, quotas, and quality are not guaranteed. No payment or automatic top-up is configured. The static site does not store API keys and does not proxy requests through a Sadan server.
+
