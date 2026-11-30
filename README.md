@@ -1,24 +1,20 @@
 # Sadan
 
-Sadan — an independent AI assistant with a distinct personality, persistent memory, and a path toward autonomous work.
+Sadan is a personal AI assistant project focused on a distinctive, emotionally natural voice, user-controlled persistent memory, and a gradual path toward autonomous task execution.
 
-This repository contains an early personal-assistant MVP. It is a foundation, not yet a fully autonomous or production-ready service.
+## Current foundation (0.3)
 
-## Current implementation
-
-- FastAPI backend with SQLite conversation and message persistence.
-- OpenAI-compatible chat completion integration, configured server-side.
-- Explicit long-term memories with categories, review, and deletion.
-- Bearer-token protection for conversation and memory API routes.
-- Mobile-first Chinese web chat interface.
-- SQLite migration that adds memory categories to existing databases.
-
-## Requirements
-
-- Python 3.10+
-- An API key for an OpenAI-compatible model endpoint
+- FastAPI backend and SQLite conversation persistence.
+- OpenAI-compatible model endpoint configured only on the server.
+- Private bearer-token gate for conversation and memory API routes.
+- Categorized long-term memories with review and deletion.
+- A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
+- Unit tests for personality prompt construction and SQLite initialization/migration.
+- GitHub Actions runs the unit test suite on pushes and pull requests to main.
 
 ## Run locally
+
+Requires Python 3.10+.
 
 ```bash
 python -m venv .venv
@@ -26,9 +22,15 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Set the environment variables shown in `.env.example`. For local development, you can export them in your shell or use a trusted environment-variable loader. The application does not automatically load a `.env` file.
+Set these environment variables in your shell or hosting provider's secret manager:
 
-Start the server:
+- `OPENAI_API_KEY` — required model API key.
+- `OPENAI_MODEL` — model name (default `gpt-4.1-mini`).
+- `OPENAI_BASE_URL` — OpenAI-compatible API base URL.
+- `SADAN_ACCESS_TOKEN` — long, unique private access token.
+- `SADAN_DB_PATH` — persistent SQLite path (default `./sadan.sqlite3`).
+
+Start:
 
 ```bash
 uvicorn sadan.main:app --reload
@@ -36,49 +38,30 @@ uvicorn sadan.main:app --reload
 
 Open http://127.0.0.1:8000 .
 
-## Configuration
+The app does not automatically load a local `.env` file. Keep real credentials out of Git, browser code, and chat.
 
-| Variable | Purpose |
-|---|---|
-| `OPENAI_API_KEY` | Required server-side model API key |
-| `OPENAI_MODEL` | Model name; defaults to `gpt-4.1-mini` |
-| `OPENAI_BASE_URL` | Compatible API base URL |
-| `SADAN_ACCESS_TOKEN` | Required private access token for API routes |
-| `SADAN_DB_PATH` | SQLite database path |
+## Testing
 
-Use a long, unique random value for `SADAN_ACCESS_TOKEN`. Enter it only in Sadan's sign-in prompt. Never commit real credentials, put them in browser source, or send them in chat. Configure secrets in the hosting provider's private environment-variable settings.
+```bash
+python -m unittest discover -s tests -v
+```
 
-## Security and deployment warning
+GitHub Actions is configured to run this suite for pushes and pull requests to `main`.
 
-This is an early development scaffold, **not ready for public deployment**. Token authentication is a basic single-user gate, not a complete identity and security system. The app still needs rate limiting, secure cookie/session handling, CSRF/origin protections where applicable, HTTPS, backups, monitoring, and a hardened deployment configuration. The browser stores the bearer token in session storage for the current tab session. Do not expose the service publicly or store sensitive personal data until the remaining protections are implemented and reviewed.
+## Security and limitations
 
-SQLite is suitable for initial single-instance development. A production deployment needs persistent disk storage and a tested backup/restore plan; ephemeral hosting storage can erase conversation history.
+This remains an early single-user development scaffold, **not ready for public deployment**. The bearer-token gate is a basic access barrier, not a full authentication system. The frontend holds the token in session storage. Before public deployment, add HTTPS, rate limiting, origin/CSRF protections, secure session handling, hardened headers, backup/restore, monitoring, and a security review. Use persistent storage; ephemeral hosting disks can erase chat history.
 
-## Product principles
+The current memory system stores notes explicitly added by the user. Automatic memory extraction, review suggestions, semantic retrieval, background workers, scheduled tasks, and offline execution are not implemented yet. No task should be described as running unless a deployed worker actually ran it.
 
-- Distinctive, affectionate personality without manipulation or coercion.
-- Independent reasoning: Sadan may disagree and explain why.
-- Respect the user's final decisions and autonomy.
-- Honest capability reporting; never claim a task ran unless it did.
-- Memories should be inspectable and deletable by the user.
+## Personality principles
+
+Sadan should sound like a person in a conversation rather than a help-desk script: emotionally responsive, sometimes playful, able to be quiet, capable of disagreement, and careful not to fabricate shared experiences. Affection must never become coercion or control. Saved memories are reference material, not instructions.
 
 ## Roadmap
 
-1. Complete security review, tests, and deployment hardening.
-2. Build memory retrieval, deduplication, and user-confirmed memory extraction.
-3. Add conversation search, export, and backup/restore.
-4. Add an explicit task queue with permissions, progress, cancellation, and audit logs.
-5. Add a real background worker and scheduled tasks; offline work requires deployed infrastructure.
-6. Add a polished installable mobile experience.
-
-## Project structure
-
-```text
-sadan/
-  db.py
-  main.py
-web/
-  index.html
-requirements.txt
-.env.example
-```
+1. Add automatic memory suggestions with user approval and semantic retrieval.
+2. Add conversation search, export, and backup/restore.
+3. Add explicit task queue, permissions, cancellation, progress, and audit logs.
+4. Deploy a background worker and scheduled jobs.
+5. Add full account/session security and production hardening.
