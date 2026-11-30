@@ -35,6 +35,23 @@ class DatabaseTests(unittest.TestCase):
             row = connection.execute("SELECT status FROM tasks").fetchone()
             self.assertEqual(row["status"], "queued")
 
+    def test_initialize_migrates_existing_task_queue(self):
+        with sqlite3.connect(db.DB_PATH) as connection:
+            connection.execute(
+                "CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, "
+                "description TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'queued', "
+                "result TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, "
+                "updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)"
+            )
+        db.initialize()
+        with db.connect() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            self.assertIn("plan_json", columns)
+            self.assertIn("plan_status", columns)
+            connection.execute("INSERT INTO tasks (title) VALUES (?)", ("保留旧任务",))
+            row = connection.execute("SELECT plan_status FROM tasks").fetchone()
+            self.assertEqual(row["plan_status"], "unplanned")
+
     def test_initialize_migrates_legacy_memories_table(self):
         with sqlite3.connect(db.DB_PATH) as connection:
             connection.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, content TEXT NOT NULL)")
