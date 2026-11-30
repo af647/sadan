@@ -13,7 +13,7 @@ CUES = (
     ("fact", re.compile(r"(?:我是|我目前|我现在|我住在|我在.*工作|我的职业是)")),
 )
 SENSITIVE_HINTS = re.compile(
-    r"(?:密码|验证码|银行卡|信用卡|身份证号|护照号|私钥|api.?key|access.?token)",
+    r"(?:密码|验证码|银行卡|信用卡|身份证号|护照号|私钥|api.?key|access.?token|疾病|病史|诊断|用药|宗教信仰|政治立场|性取向|性生活)",
     re.IGNORECASE,
 )
 
@@ -28,8 +28,12 @@ def suggest_memories(message: str) -> list[dict[str, str]]:
         match = cue.search(text)
         if not match:
             continue
-        # Keep the original statement so its meaning is not silently rewritten.
-        candidate = text[:500]
+        # Keep only the sentence beginning at the explicit cue, not unrelated
+        # surrounding chat. Preserve the user's wording rather than paraphrasing.
+        start = match.start()
+        tail = text[start:]
+        sentence = re.split(r"[。！？!?\\n]", tail, maxsplit=1)[0].strip()
+        candidate = sentence[:500]
         if all(item["content"] != candidate for item in candidates):
             candidates.append({"category": category, "content": candidate})
         if len(candidates) == 2:
