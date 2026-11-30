@@ -1,3 +1,4 @@
+import json
 import os
 import secrets
 from pathlib import Path
@@ -35,6 +36,11 @@ class TaskInput(BaseModel):
 class TaskFinishInput(BaseModel):
     status: str = Field(pattern="^(completed|failed)$")
     result: str = Field(default="", max_length=8000)
+
+
+class TaskPlanStep(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    detail: str = Field(default="", max_length=1000)
 
 
 def require_access_token(credentials: HTTPAuthorizationCredentials | None = Depends(bearer)) -> None:
@@ -153,7 +159,7 @@ def delete_memory(memory_id: int):
 def list_tasks():
     with connect() as db:
         rows = db.execute(
-            "SELECT id, title, description, status, result, created_at, updated_at "
+            "SELECT id, title, description, status, result, plan_json, plan_status, created_at, updated_at "
             "FROM tasks ORDER BY id DESC LIMIT 100"
         ).fetchall()
     return [dict(row) for row in rows]
@@ -167,10 +173,95 @@ def create_task(payload: TaskInput):
             (payload.title.strip(), payload.description.strip()),
         )
         row = db.execute(
-            "SELECT id, title, description, status, result, created_at, updated_at FROM tasks WHERE id = ?",
+            "SELECT id, title, description, status, result, plan_json, plan_status, created_at, updated_at FROM tasks WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
     return dict(row)
+
+
+@app.post("/api/tasks/{task_id}/plan", dependencies=[Depends(require_access_token)])
+def create_task_plan(task_id: int):
+    api_key = os.getenv("OPENAI_API_KEY")
+    if not api_key:
+        raise HTTPException(status_code=503, detail="尚未配置模型 API Key，暂时无法生成任务计划。")
+    with connect() as db:
+        task = db.execute(
+            "SELECT id, title, description, status, plan_status FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+    if task is None:
+        raise HTTPException(status_code=404, detail="Task not found")
+    if task["status"] != "queued":
+        raise HTTPException(status_code=409, detail="Only queued tasks can be planned")
+    if task["plan_status"] == "approved":
+        raise HTTPException(status_code=409, detail="Approved plans cannot be overwritten")
+    try:
+        client = OpenAI(
+            api_key=api_key,
+            base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        )
+        response = client.chat.completions.create(
+            model=os.getenv("OPENAI_MODEL", "gpt-4.1-mini"),
+            response_format={"type": "json_object"},
+            messages=[
+                {
+                    "role": "system",
+                    "content": (
+                        "你是任务规划器。把用户目标拆成2到8个安全、可检查的步骤。"
+                        "不要声称已经执行。不要要求密码、验证码或秘密。"
+                        "不要规划违法、有害、侵入系统或未经授权的操作。"
+                        '只返回JSON对象：{"steps":[{"title":"...","detail":"..."}]}。'
+                    ),
+                },
+                {
+                    "role": "user",
+                    "content": f"目标：{task['title']}\n补充说明：{task['description']}",
+                },
+            ],
+        )
+        raw = response.choices[0].message.content or "{}"
+        parsed = json.loads(raw)
+        steps = [TaskPlanStep.model_validate(item).model_dump() for item in parsed.get("steps", [])]
+        if not 2 <= len(steps) <= 8:
+            raise ValueError("计划必须包含2到8个步骤")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"任务计划生成或校验失败：{type(exc).__name__}") from exc
+
+    plan_json = json.dumps(steps, ensure_ascii=False)
+    with connect() as db:
+        db.execute(
+            "UPDATE tasks SET plan_json = ?, plan_status = 'pending', updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status = 'queued' AND plan_status != 'approved'",
+            (plan_json, task_id),
+        )
+        row = db.execute(
+            "SELECT id, title, description, status, plan_json, plan_status, created_at, updated_at "
+            "FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+    result = dict(row)
+    result["plan"] = json.loads(result.pop("plan_json"))
+    return result
+
+
+@app.post("/api/tasks/{task_id}/approve-plan", dependencies=[Depends(require_access_token)])
+def approve_task_plan(task_id: int):
+    with connect() as db:
+        cursor = db.execute(
+            "UPDATE tasks SET plan_status = 'approved', updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status = 'queued' AND plan_status = 'pending' AND plan_json != ''",
+            (task_id,),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=409, detail="No pending plan is available to approve")
+        row = db.execute(
+            "SELECT id, title, description, status, plan_json, plan_status, created_at, updated_at "
+            "FROM tasks WHERE id = ?",
+            (task_id,),
+        ).fetchone()
+    result = dict(row)
+    result["plan"] = json.loads(result.pop("plan_json"))
+    return result
 
 
 @app.post("/api/tasks/claim", dependencies=[Depends(require_access_token)])
@@ -180,7 +271,7 @@ def claim_next_task():
     with connect() as db:
         db.execute("BEGIN IMMEDIATE")
         row = db.execute(
-            "SELECT id FROM tasks WHERE status = 'queued' ORDER BY id LIMIT 1"
+            "SELECT id FROM tasks WHERE status = 'queued' AND plan_status = 'approved' ORDER BY id LIMIT 1"
         ).fetchone()
         if row is None:
             return {"task": None}
@@ -190,7 +281,7 @@ def claim_next_task():
             (row["id"],),
         )
         task = db.execute(
-            "SELECT id, title, description, status, created_at, updated_at FROM tasks WHERE id = ?",
+            "SELECT id, title, description, status, plan_json, plan_status, created_at, updated_at FROM tasks WHERE id = ?",
             (row["id"],),
         ).fetchone()
     return {"task": dict(task)}
