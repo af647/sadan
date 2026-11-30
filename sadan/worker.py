@@ -153,7 +153,7 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
         with connect() as db:
             db.execute(
                 "UPDATE tasks SET status = 'completed', result = ?, progress_json = ?, "
-                "lease_until = '', updated_at = CURRENT_TIMESTAMP "
+                "lease_until = '', lease_owner = '', updated_at = CURRENT_TIMESTAMP "
                 "WHERE id = ? AND status = 'in_progress' AND lease_owner = ?",
                 (summary, json.dumps(progress, ensure_ascii=False), task["id"], worker_id),
             )
