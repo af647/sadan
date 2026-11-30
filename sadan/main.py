@@ -14,7 +14,7 @@ from .db import connect, initialize
 from .personality import build_system_prompt
 from .memory import rank_memories, suggest_memories
 
-app = FastAPI(title="Sadan", version="0.5.0", description="A personal AI assistant with persistent memory.")
+app = FastAPI(title="Sadan", version="0.6.0", description="A personal AI assistant with persistent memory.")
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 bearer = HTTPBearer(auto_error=False)
 
@@ -58,7 +58,7 @@ def on_startup() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sadan", "version": "0.5.0"}
+    return {"status": "ok", "service": "sadan", "version": "0.6.0"}
 
 
 @app.get("/api/conversations", dependencies=[Depends(require_access_token)])
