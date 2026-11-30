@@ -106,3 +106,16 @@ The lexical retriever is intentionally lightweight and is not semantic search. N
 ### iPhone capability diagnostic
 
 Open `web/device-check.html` in a secure browser origin to inspect WebAssembly, SIMD, SharedArrayBuffer, cross-origin isolation, WebGPU, and estimated browser storage. The page performs local feature checks only: it does not download a model, contact a server, or collect chat/memory data. Its storage quota estimate is not a measurement of available RAM and does not prove that a model will fit. A real model load and generation benchmark on the target iPhone is still required.
+
+
+### Free static preview deployment (Render)
+
+The repository includes a Render Blueprint for a static-only preview. It publishes only `web-static/`, not the Python backend, worker, database, environment files, or the original API-connected 0.7 interface. The static preview is the local-storage prototype and the device diagnostic page only.
+
+To deploy:
+1. Connect the GitHub account to Render and authorize access to the private `af647/sadan` repository.
+2. In Render, create a new Blueprint using this repository and select branch `feature/0.8-window-mode`.
+3. Review the proposed resource before deploying. It should create only the static site `sadan-window-preview`; do not add a web service, database, worker, or paid plan.
+4. Render will publish the `web-static/` directory and provide an HTTPS `onrender.com` URL.
+
+Render static sites have a free option, but monthly bandwidth and build-pipeline allowances apply. Do not add a payment method for this preview unless you explicitly decide to. The published website is publicly reachable; the private source repository remains private, but the deployed HTML/JavaScript can be viewed by visitors. Chat messages and memories remain in each visitor's own browser storage and are not sent to Render by this static prototype. Do not put secrets or API keys in the static files.
