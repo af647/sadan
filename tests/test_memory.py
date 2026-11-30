@@ -19,6 +19,13 @@ class MemoryTests(unittest.TestCase):
     def test_ordinary_chat_is_not_suggested(self):
         self.assertEqual(suggest_memories("今天天气不错。"), [])
 
+    def test_sensitive_personal_topics_are_not_suggested(self):
+        self.assertEqual(suggest_memories("我目前正在服用某种药物。"), [])
+
+    def test_suggestion_stops_at_sentence_boundary(self):
+        suggestions = suggest_memories("我喜欢自然的交流。今天去散步。")
+        self.assertEqual(suggestions[0]["content"], "我喜欢自然的交流")
+
     def test_retrieval_returns_only_relevant_notes(self):
         memories = [
             {"category": "preference", "content": "喜欢自然的中文交流"},
