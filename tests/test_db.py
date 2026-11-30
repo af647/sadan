@@ -23,6 +23,16 @@ class DatabaseTests(unittest.TestCase):
         self.assertIn("status", columns)
         self.assertIn("message_id", columns)
 
+    def test_initialize_creates_task_queue_with_valid_states(self):
+        db.initialize()
+        with db.connect() as connection:
+            columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
+            self.assertIn("status", columns)
+            self.assertIn("result", columns)
+            connection.execute("INSERT INTO tasks (title) VALUES (?)", ("测试任务",))
+            row = connection.execute("SELECT status FROM tasks").fetchone()
+            self.assertEqual(row["status"], "queued")
+
     def test_initialize_migrates_legacy_memories_table(self):
         with sqlite3.connect(db.DB_PATH) as connection:
             connection.execute("CREATE TABLE memories (id INTEGER PRIMARY KEY, content TEXT NOT NULL)")
