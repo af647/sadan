@@ -68,17 +68,19 @@
     p.appendChild(wrap);
   }
   $('aiBtn').onclick=aiSettings;
-  async function askSadan(userText){
+  async function askSadan(userText,requireZdr=true){
     const hits=recallMemories(userText,5);
     const memoryText=hits.length?hits.map(x=>' - '+x.memory.content).join('\n'):'（没有检索到相关本地记忆）';
     const history=state.messages.slice(-20).map(m=>({role:m.role,content:m.content}));
     const messages=[{role:'system',content:SYSTEM_PROMPT+'\n\n以下是本地记忆检索结果，只在相关时使用，不要逐条复述：\n'+memoryText},...history];
+    const provider={data_collection:'deny'};
+    if(requireZdr)provider.zdr=true;
     const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
       method:'POST',
       headers:{'Authorization':'Bearer '+sessionApiKey,'Content-Type':'application/json'},
-      body:JSON.stringify({model:'openrouter/free',messages,stream:false,provider:{zdr:true,data_collection:'deny'}})
+      body:JSON.stringify({model:'openrouter/free',messages,stream:false,provider})
     });
-    if(!response.ok){let detail='HTTP '+response.status;try{const body=await response.json();detail=body.error?.message||detail}catch{}throw new Error(detail)}
+    if(!response.ok){let detail='HTTP '+response.status;try{const body=await response.json();detail=body.error?.message||detail}catch{}const error=new Error(detail);error.status=response.status;throw error}
     const data=await response.json();
     const answer=data.choices?.[0]?.message?.content;
     if(typeof answer!=='string'||!answer.trim())throw new Error('模型没有返回有效文本');
@@ -90,8 +92,19 @@
     if(!dataConsent){const ok=confirm('发送后，你这条消息、最近对话记录及匹配到的本地记忆会离开手机，发送给 OpenRouter，并由它转发给模型服务商。请求会要求零数据留存和拒绝数据收集，但仍请勿发送密码、证件号等敏感信息。继续吗？');if(!ok)return;dataConsent=true;}
     sending=true;$('input').value='';$('input').disabled=true;$('form').querySelector('button').disabled=true;
     state.messages.push({role:'user',content:value,at:new Date().toISOString()});save();render();showRecall(value);$('status').textContent='Sadan 正在思考……';
-    try{const answer=await askSadan(value);state.messages.push({role:'assistant',content:answer,at:new Date().toISOString()});save();render();$('status').textContent='Sadan 已回复。对话保存在这台设备的浏览器中。'}
-    catch(err){bubble('system','这次没有成功连接模型：'+err.message+'。你的消息仍保存在本机，可以稍后重试。');$('status').textContent='模型请求失败；请检查网络、密钥或免费额度。'}
+    try{
+      let answer;
+      try{answer=await askSadan(value,true)}
+      catch(err){
+        const policyError=/no endpoints found matching your data policy|zero data retention|zdr/i.test(err.message);
+        if(!policyError)throw err;
+        const retry=confirm('严格零数据留存（ZDR）模式下没有可用模型端点。是否允许仅这一次降低为“拒绝数据收集/训练”的端点后重试？注意：这不再保证零留存，部分服务商仍可能为安全审查暂时保留内容。聊天内容仍会发送给 OpenRouter 和模型服务商。选择“取消”不会再次发送。');
+        if(!retry)throw new Error('你选择保留严格零数据留存限制，本次没有降低隐私限制，也没有再次发送。');
+        $('status').textContent='正在按你刚才授权的较宽松数据政策重试……';
+        answer=await askSadan(value,false);
+      }
+      state.messages.push({role:'assistant',content:answer,at:new Date().toISOString()});save();render();$('status').textContent='Sadan 已回复。对话保存在这台设备的浏览器中。'
+    }catch(err){bubble('system','这次没有成功连接模型：'+err.message+'。你的消息仍保存在本机，可以稍后重试。');$('status').textContent='模型请求失败；请检查网络、密钥或免费额度。'}
     finally{sending=false;$('input').disabled=false;$('form').querySelector('button').disabled=false;$('input').focus();}
   });
   $('memBtn').onclick=()=>{const p=$('panel');p.replaceChildren();const wrap=document.createElement('div');wrap.className='panel';const h=document.createElement('strong');h.textContent='本机记忆';wrap.appendChild(h);const input=document.createElement('textarea');input.placeholder='写下希望 Sadan 记住的内容';input.rows=3;wrap.appendChild(input);const add=document.createElement('button');add.textContent='保存记忆';add.onclick=()=>{const v=input.value.trim();if(!v)return;state.memories.push({content:v,at:new Date().toISOString()});save();showMemories();};wrap.appendChild(add);const list=document.createElement('div');list.id='memoryList';wrap.appendChild(list);p.appendChild(wrap);showMemories()};
