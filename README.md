@@ -17,7 +17,7 @@ Sadan is a personal AI assistant project focused on a distinctive, emotionally n
 - Docker Compose deployment template with API and worker sharing one persistent SQLite volume.
 - Mobile task center for creating tasks, generating plans, reviewing steps, approving plans, monitoring progress, and cancelling queued or active tasks.
 - A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
-- Tests for personality prompts, memory suggestions/retrieval, SQLite migrations, task queue transitions, and approval-gated task-planning API flow.
+- Tests for personality prompts, memory suggestions/retrieval, SQLite migrations, task queue transitions, approval-gated task planning, OpenRouter proxy policy forwarding, and CORS preflight behavior.
 - GitHub Actions runs the unit test suite on pushes and pull requests to main, including worker lease/retry/recovery tests.
 
 ## Run locally
