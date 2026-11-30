@@ -2,12 +2,14 @@ import json
 import os
 import secrets
 from pathlib import Path
+from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.staticfiles import StaticFiles
-from openai import OpenAI
+from openai import APIStatusError, OpenAI
 from pydantic import BaseModel, Field
 
 from .db import connect, initialize
@@ -15,13 +17,32 @@ from .personality import build_system_prompt
 from .memory import rank_memories, suggest_memories
 from .worker import claim_task as claim_worker_task
 
-app = FastAPI(title="Sadan", version="0.7.0", description="A personal AI assistant with persistent memory.")
+app = FastAPI(title="Sadan", version="0.8.0", description="A personal AI assistant with persistent memory.")
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["https://sadan-window-preview.onrender.com"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
+    max_age=600,
+)
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 bearer = HTTPBearer(auto_error=False)
 
 
 class MessageInput(BaseModel):
     content: str = Field(min_length=1, max_length=12000)
+
+
+class ProxyMessage(BaseModel):
+    role: Literal["system", "user", "assistant"]
+    content: str = Field(min_length=1, max_length=12000)
+
+
+class OpenRouterProxyInput(BaseModel):
+    api_key: str = Field(min_length=20, max_length=256)
+    messages: list[ProxyMessage] = Field(min_length=1, max_length=24)
+    require_zdr: bool = True
 
 
 class MemoryInput(BaseModel):
@@ -59,7 +80,43 @@ def on_startup() -> None:
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "service": "sadan", "version": "0.7.0"}
+    return {"status": "ok", "service": "sadan", "version": "0.8.0"}
+
+
+@app.post("/api/openrouter/chat")
+def openrouter_chat_proxy(payload: OpenRouterProxyInput):
+    """Forward one user-authorized request without persisting the key or prompt."""
+    provider = {"data_collection": "deny"}
+    if payload.require_zdr:
+        provider["zdr"] = True
+    try:
+        client = OpenAI(
+            api_key=payload.api_key,
+            base_url="https://openrouter.ai/api/v1",
+            timeout=55.0,
+            max_retries=0,
+        )
+        response = client.chat.completions.create(
+            model="openrouter/free",
+            messages=[item.model_dump() for item in payload.messages],
+            stream=False,
+            extra_body={"provider": provider},
+        )
+        answer = response.choices[0].message.content or ""
+        return {"content": answer, "model": response.model}
+    except APIStatusError as exc:
+        detail = f"OpenRouter 返回 HTTP {exc.status_code}"
+        try:
+            body = exc.response.json()
+            detail = body.get("error", {}).get("message") or detail
+        except Exception:
+            pass
+        raise HTTPException(status_code=exc.status_code, detail=detail) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Sadan 中转服务调用失败：{type(exc).__name__}",
+        ) from exc
 
 
 @app.get("/api/conversations", dependencies=[Depends(require_access_token)])
