@@ -126,7 +126,37 @@ def openrouter_chat_proxy(payload: OpenRouterProxyInput):
             stream=False,
             extra_body={"provider": provider},
         )
-        answer = response.choices[0].message.content or ""
+        if not response.choices:
+            raise HTTPException(
+                status_code=502,
+                detail="免费模型路由没有返回候选回复，请稍后重试。",
+            )
+        choice = response.choices[0]
+        message = choice.message
+        raw_content = message.content
+        if isinstance(raw_content, str):
+            answer = raw_content.strip()
+        elif isinstance(raw_content, list):
+            # Some compatible providers return multipart text content instead of a string.
+            parts = []
+            for part in raw_content:
+                if isinstance(part, dict):
+                    value = part.get("text") or part.get("content")
+                else:
+                    value = getattr(part, "text", None) or getattr(part, "content", None)
+                if isinstance(value, str):
+                    parts.append(value)
+            answer = "".join(parts).strip()
+        else:
+            answer = ""
+        if not answer and isinstance(getattr(message, "refusal", None), str):
+            answer = message.refusal.strip()
+        if not answer:
+            finish_reason = getattr(choice, "finish_reason", None) or "未知"
+            raise HTTPException(
+                status_code=502,
+                detail=f"免费模型路由返回了空回复（结束原因：{finish_reason}）。这不是 API Key 格式错误，请稍后重试。",
+            )
         return {"content": answer, "model": response.model}
     except APIStatusError as exc:
         detail = f"OpenRouter 返回 HTTP {exc.status_code}"
