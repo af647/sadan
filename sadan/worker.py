@@ -66,9 +66,15 @@ def claim_task(worker_id: str):
 def _is_cancelled(task_id: int, worker_id: str) -> bool:
     with connect() as db:
         row = db.execute(
-            "SELECT status, lease_owner FROM tasks WHERE id = ?", (task_id,)
+            "SELECT status, lease_owner, lease_until FROM tasks WHERE id = ?", (task_id,)
         ).fetchone()
-    return row is None or row["status"] != "in_progress" or row["lease_owner"] != worker_id
+    return (
+        row is None
+        or row["status"] != "in_progress"
+        or row["lease_owner"] != worker_id
+        or not row["lease_until"]
+        or row["lease_until"] <= datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    )
 
 
 def _save_progress(task_id: int, progress: list[dict], worker_id: str) -> bool:
@@ -76,7 +82,7 @@ def _save_progress(task_id: int, progress: list[dict], worker_id: str) -> bool:
         cursor = db.execute(
             "UPDATE tasks SET progress_json = ?, lease_until = datetime('now', ?), "
             "updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'in_progress' "
-            "AND lease_owner = ?",
+            "AND lease_owner = ? AND lease_until > datetime('now')",
             (
                 json.dumps(progress, ensure_ascii=False),
                 f"+{LEASE_SECONDS} seconds",
@@ -154,7 +160,8 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
             db.execute(
                 "UPDATE tasks SET status = 'completed', result = ?, progress_json = ?, "
                 "lease_until = '', lease_owner = '', updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ?",
+                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ? "
+                "AND lease_until > datetime('now')",
                 (summary, json.dumps(progress, ensure_ascii=False), task["id"], worker_id),
             )
     except Exception as exc:
@@ -164,7 +171,8 @@ def execute_task(task: dict, client: OpenAI, worker_id: str) -> None:
                 "UPDATE tasks SET status = CASE WHEN attempts >= ? THEN 'failed' ELSE 'queued' END, "
                 "lease_until = CASE WHEN attempts >= ? THEN '' ELSE datetime('now', '+60 seconds') END, "
                 "lease_owner = '', last_error = ?, updated_at = CURRENT_TIMESTAMP "
-                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ?",
+                "WHERE id = ? AND status = 'in_progress' AND lease_owner = ? "
+                "AND lease_until > datetime('now')",
                 (MAX_ATTEMPTS, MAX_ATTEMPTS, type(exc).__name__, task["id"], worker_id),
             )
 
