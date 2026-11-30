@@ -45,7 +45,7 @@
   // Chinese character bigrams plus Latin words provide a lightweight, offline recall index.
   function terms(value){const s=String(value||'').toLowerCase();const out=new Set((s.match(/[a-z0-9_]+/g)||[]));const zh=s.replace(/[^\u4e00-\u9fff]/g,'');for(let i=0;i<zh.length-1;i++)out.add(zh.slice(i,i+2));if(zh.length===1)out.add(zh);return out}
   function recallMemories(query,limit=5){const q=terms(query);if(!q.size)return[];return state.memories.map((m,index)=>{const mt=terms(m.content);let score=0;for(const t of q)if(mt.has(t))score++;return{memory:m,index,score,ratio:score/q.size}}).filter(x=>x.score>0).sort((a,b)=>b.ratio-a.ratio||b.score-a.score||b.index-a.index).slice(0,limit)}
-  function showRecall(query){const hits=recallMemories(query);if(!hits.length)return;const el=document.createElement('div');el.className='system';el.textContent='本地检索到 '+hits.length+' 条相关记忆（尚未发送给 AI）：\\n'+hits.map(x=>'· '+x.memory.content).join('\\n');$('messages').appendChild(el)}
+  function showRecall(query){const hits=recallMemories(query);if(!hits.length)return;const el=document.createElement('div');el.className='system';el.textContent='本地检索到 '+hits.length+' 条相关记忆（尚未发送给 AI）：\n'+hits.map(x=>'· '+x.memory.content).join('\n');$('messages').appendChild(el)}
   const bubble=(role,content)=>{const el=document.createElement('div');el.className='bubble '+role;el.textContent=content;$('messages').appendChild(el)};
   const render=()=>{const box=$('messages');box.replaceChildren();if(!state.messages.length){const e=document.createElement('div');e.className='empty';e.textContent='我在这里。\n这是一版本地窗口原型。\n目前可以保存对话和记忆，AI 对话能力尚未接入。';box.appendChild(e)}else state.messages.forEach(m=>bubble(m.role,m.content));$('count').textContent=state.messages.length+' 条消息 · '+state.memories.length+' 条记忆'};
   let sessionApiKey='';
@@ -70,9 +70,9 @@
   $('aiBtn').onclick=aiSettings;
   async function askSadan(userText){
     const hits=recallMemories(userText,5);
-    const memoryText=hits.length?hits.map(x=>' - '+x.memory.content).join('\\n'):'（没有检索到相关本地记忆）';
+    const memoryText=hits.length?hits.map(x=>' - '+x.memory.content).join('\n'):'（没有检索到相关本地记忆）';
     const history=state.messages.slice(-20).map(m=>({role:m.role,content:m.content}));
-    const messages=[{role:'system',content:SYSTEM_PROMPT+'\\n\\n以下是本地记忆检索结果，只在相关时使用，不要逐条复述：\\n'+memoryText},...history];
+    const messages=[{role:'system',content:SYSTEM_PROMPT+'\n\n以下是本地记忆检索结果，只在相关时使用，不要逐条复述：\n'+memoryText},...history];
     const response=await fetch('https://openrouter.ai/api/v1/chat/completions',{
       method:'POST',
       headers:{'Authorization':'Bearer '+sessionApiKey,'Content-Type':'application/json'},
