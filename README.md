@@ -82,3 +82,12 @@ Sadan should sound like a person in a conversation rather than a help-desk scrip
 2. Add conversation search, export, and backup/restore.
 3. Add scheduled jobs and completion notifications.
 4. Add full account/session security and production hardening.
+
+
+## 0.8 window-mode prototype (in progress)
+
+A first local-first browser prototype is available at `web/local.html`. It can save draft conversation entries and user-written memories in the current browser's local storage, and export a JSON backup. It makes no network requests and does not require a server, API key, account, or paid service.
+
+This is deliberately **not yet an AI chat client**: it does not generate assistant replies, synchronize between devices, or keep tasks running after the page closes. Browser storage can be cleared by the user or the operating system, so export backups regularly. The existing 0.7 FastAPI application remains unchanged.
+
+Open `web/local.html` in a browser to inspect the prototype. To use it as a convenient iPhone home-screen app, it still needs to be served from a trusted HTTPS origin; this repository has not been published as a website.
