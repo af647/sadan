@@ -2,12 +2,15 @@
 
 Sadan is a personal AI assistant project focused on a distinctive, emotionally natural voice, user-controlled persistent memory, and a gradual path toward autonomous task execution.
 
-## Current foundation (0.3)
+## Current foundation (0.4)
 
 - FastAPI backend and SQLite conversation persistence.
 - OpenAI-compatible model endpoint configured only on the server.
 - Private bearer-token gate for conversation and memory API routes.
 - Categorized long-term memories with review and deletion.
+- Conservative memory suggestions from explicit preference/goal/self-description phrases; suggestions require user approval.
+- Lightweight Chinese/English lexical relevance ranking so only a small set of related saved memories is added to each model prompt.
+- Pending memory suggestions can be approved or rejected through the API and mobile UI.
 - A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
 - Unit tests for personality prompt construction and SQLite initialization/migration.
 - GitHub Actions runs the unit test suite on pushes and pull requests to main.
@@ -52,7 +55,7 @@ GitHub Actions is configured to run this suite for pushes and pull requests to `
 
 This remains an early single-user development scaffold, **not ready for public deployment**. The bearer-token gate is a basic access barrier, not a full authentication system. The frontend holds the token in session storage. Before public deployment, add HTTPS, rate limiting, origin/CSRF protections, secure session handling, hardened headers, backup/restore, monitoring, and a security review. Use persistent storage; ephemeral hosting disks can erase chat history.
 
-The current memory system stores notes explicitly added by the user. Automatic memory extraction, review suggestions, semantic retrieval, background workers, scheduled tasks, and offline execution are not implemented yet. No task should be described as running unless a deployed worker actually ran it.
+The memory system proposes candidates from a small set of explicit language cues. It does not infer hidden personal facts, and it never promotes suggestions to long-term memory without approval. Retrieval is lightweight lexical matching, not embeddings or semantic search. Background workers, scheduled tasks, and offline execution are not implemented yet. No task should be described as running unless a deployed worker actually ran it.
 
 ## Personality principles
 
@@ -60,7 +63,7 @@ Sadan should sound like a person in a conversation rather than a help-desk scrip
 
 ## Roadmap
 
-1. Add automatic memory suggestions with user approval and semantic retrieval.
+1. Improve memory extraction and replace lexical matching with optional semantic retrieval.
 2. Add conversation search, export, and backup/restore.
 3. Add explicit task queue, permissions, cancellation, progress, and audit logs.
 4. Deploy a background worker and scheduled jobs.
