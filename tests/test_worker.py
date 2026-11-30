@@ -50,6 +50,22 @@ class WorkerTests(unittest.TestCase):
             ).fetchone()
         self.assertTrue(row["lease_until"])
 
+    def test_stale_worker_cannot_overwrite_progress_after_lease_changes_owner(self):
+        task_id = self.add_approved_task()
+        task = worker.claim_task("worker-one")
+        with db.connect() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_owner = ? WHERE id = ?",
+                ("worker-two", task_id),
+            )
+        self.assertFalse(
+            worker._save_progress(
+                task_id, [{"title": "stale", "result": "must not persist"}], "worker-one"
+            )
+        )
+        self.assertTrue(worker._is_cancelled(task_id, "worker-one"))
+        self.assertFalse(worker._is_cancelled(task_id, "worker-two"))
+
     def test_worker_executes_text_steps_and_persists_progress(self):
         task_id = self.add_approved_task()
         task = worker.claim_task("test-worker")
