@@ -36,6 +36,8 @@ class OpenRouterProxyTests(unittest.TestCase):
             timeout=55.0,
             max_retries=0,
         )
+        self.assertEqual(captured["model"], "openrouter/free")
+        self.assertEqual(captured["max_tokens"], 512)
         self.assertEqual(
             captured["extra_body"]["provider"],
             {"data_collection": "deny", "zdr": True},
