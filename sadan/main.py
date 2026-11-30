@@ -158,6 +158,8 @@ def openrouter_chat_proxy(payload: OpenRouterProxyInput):
                 detail=f"免费模型路由返回了空回复（结束原因：{finish_reason}）。这不是 API Key 格式错误，请稍后重试。",
             )
         return {"content": answer, "model": response.model}
+    except HTTPException:
+        raise
     except APIStatusError as exc:
         detail = f"OpenRouter 返回 HTTP {exc.status_code}"
         try:
