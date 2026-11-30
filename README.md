@@ -91,3 +91,13 @@ A first local-first browser prototype is available at `web/local.html`. It can s
 This is deliberately **not yet an AI chat client**: it does not generate assistant replies, synchronize between devices, or keep tasks running after the page closes. Browser storage can be cleared by the user or the operating system, so export backups regularly. The existing 0.7 FastAPI application remains unchanged.
 
 Open `web/local.html` in a browser to inspect the prototype. To use it as a convenient iPhone home-screen app, it still needs to be served from a trusted HTTPS origin; this repository has not been published as a website.
+
+
+### 0.8 local memory improvements
+
+- Offline lexical memory recall: Chinese character bigrams and Latin word tokens rank up to five related user-authored memories for each new message.
+- The UI labels recalled memories as local-only context; it does not claim that an AI model has received or used them.
+- JSON backup import merges valid messages and memories while skipping duplicate entries; export remains available.
+- Local storage write failures are surfaced so the user can export a backup rather than silently assuming data was saved.
+
+The lexical retriever is intentionally lightweight and is not semantic search. No model inference is included yet. On iOS versions before Safari 26, WebGPU-based browser inference is not a dependable option; a WebAssembly-based runtime is a possible fallback, but model size, download time, memory use, and generation speed must be tested on the actual phone before selecting it.
