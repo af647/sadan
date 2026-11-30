@@ -15,7 +15,7 @@ Sadan is a personal AI assistant project focused on a distinctive, emotionally n
 - AI-generated task plans with 2–8 validated steps, explicit user approval, and worker claiming restricted to approved plans.
 - Mobile task center for creating tasks, generating plans, reviewing steps, approving plans, and cancelling queued tasks.
 - A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
-- Unit tests for personality prompts, memory suggestions/retrieval, SQLite migrations, and task queue state transitions.
+- Tests for personality prompts, memory suggestions/retrieval, SQLite migrations, task queue transitions, and approval-gated task-planning API flow.
 - GitHub Actions runs the unit test suite on pushes and pull requests to main.
 
 ## Run locally
