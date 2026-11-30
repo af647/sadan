@@ -29,6 +29,8 @@ class DatabaseTests(unittest.TestCase):
             columns = {row["name"] for row in connection.execute("PRAGMA table_info(tasks)")}
             self.assertIn("status", columns)
             self.assertIn("result", columns)
+            self.assertIn("plan_json", columns)
+            self.assertIn("plan_status", columns)
             connection.execute("INSERT INTO tasks (title) VALUES (?)", ("测试任务",))
             row = connection.execute("SELECT status FROM tasks").fetchone()
             self.assertEqual(row["status"], "queued")
