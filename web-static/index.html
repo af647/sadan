@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#11151d">
+  <title>Sadan · 窗口模式</title>
+  <style>
+    :root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#11151d;color:#f3f5f8}
+    *{box-sizing:border-box}body{margin:0;min-height:100vh;display:flex;flex-direction:column}
+    header{padding:17px 18px;border-bottom:1px solid #2a3140;display:flex;justify-content:space-between;align-items:center}
+    .brand{font-size:21px;font-weight:700}.sub,.hint,.muted{font-size:12px;color:#9ba6b8}
+    main{width:100%;max-width:820px;margin:auto;flex:1;display:flex;flex-direction:column;padding:14px;gap:12px}
+    #status{font-size:12px;color:#aeb8c8;min-height:18px}.messages{flex:1;display:flex;flex-direction:column;gap:10px;padding:8px 0 18px}
+    .bubble{max-width:90%;padding:12px 14px;border-radius:16px;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.55}
+    .user{align-self:flex-end;background:#344968}.assistant{align-self:flex-start;background:#222a37;border:1px solid #313b4c}
+    .system{align-self:center;color:#9ba6b8;font-size:12px;text-align:center}
+    form{display:flex;gap:8px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+    textarea,input{font:inherit;color:#f3f5f8;background:#1b2230;border:1px solid #394456;border-radius:12px;padding:12px}
+    form textarea{flex:1;min-height:48px;max-height:130px;resize:vertical}
+    button{font:inherit;color:#f3f5f8;background:#263246;border:1px solid #42516a;border-radius:12px;padding:10px 13px}
+    button:disabled{opacity:.45}.toolbar{display:flex;gap:8px;flex-wrap:wrap}.panel{border:1px solid #354052;background:#1a202b;border-radius:14px;padding:13px;display:grid;gap:9px}
+    .panel textarea,.panel input{width:100%}.memory{padding:9px 0;border-bottom:1px solid #30394a;white-space:pre-wrap;overflow-wrap:anywhere}
+    .empty{margin:auto;text-align:center;line-height:1.8;color:#aab4c4}
+  </style>
+</head>
+<body>
+<header><div><div class="brand">Sadan</div><div class="sub">0.8 · 窗口模式原型</div></div><div class="muted" id="count">本机保存</div></header>
+<main>
+  <div id="status">本地空间已准备好</div>
+  <div class="toolbar"><button id="memBtn">记忆</button><button id="exportBtn">导出备份</button><button id="importBtn">导入备份</button><button id="clearBtn">清空本机记录</button><input id="importFile" type="file" accept="application/json,.json" hidden></div>
+  <section class="messages" id="messages"><div class="empty">我在这里。<br>这是一版本地窗口原型。<br>目前可以保存对话和记忆，AI 对话能力尚未接入。</div></section>
+  <form id="form"><textarea id="input" maxlength="12000" placeholder="写点什么……" required></textarea><button type="submit">保存</button></form>
+  <div class="hint">数据只保存在当前浏览器的本机存储中。清除浏览器数据或更换设备可能导致记录丢失，请定期导出备份。发送消息时会显示本地检索到的相关记忆；目前尚未连接 AI 模型。</div>
+  <div id="panel"></div>
+</main>
+<script>
+(() => {
+  const KEY='sadan.local.v08';
+  const $=id=>document.getElementById(id);
+  const empty=()=>({messages:[],memories:[]});
+  let state;
+  try{state=JSON.parse(localStorage.getItem(KEY)||'null')||empty();if(!Array.isArray(state.messages)||!Array.isArray(state.memories))state=empty()}catch{state=empty()}
+  const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(state));$('count').textContent=state.messages.length+' 条消息 · '+state.memories.length+' 条记忆';return true}catch(e){$('status').textContent='本机存储失败，可能空间不足。请先导出备份。';return false}};
+  // Chinese character bigrams plus Latin words provide a lightweight, offline recall index.
+  function terms(value){const s=String(value||'').toLowerCase();const out=new Set((s.match(/[a-z0-9_]+/g)||[]));const zh=s.replace(/[^\u4e00-\u9fff]/g,'');for(let i=0;i<zh.length-1;i++)out.add(zh.slice(i,i+2));if(zh.length===1)out.add(zh);return out}
+  function recallMemories(query,limit=5){const q=terms(query);if(!q.size)return[];return state.memories.map((m,index)=>{const mt=terms(m.content);let score=0;for(const t of q)if(mt.has(t))score++;return{memory:m,index,score,ratio:score/q.size}}).filter(x=>x.score>0).sort((a,b)=>b.ratio-a.ratio||b.score-a.score||b.index-a.index).slice(0,limit)}
+  function showRecall(query){const hits=recallMemories(query);if(!hits.length)return;const el=document.createElement('div');el.className='system';el.textContent='本地检索到 '+hits.length+' 条相关记忆（尚未发送给 AI）：\\n'+hits.map(x=>'· '+x.memory.content).join('\\n');$('messages').appendChild(el)}
+  const bubble=(role,content)=>{const el=document.createElement('div');el.className='bubble '+role;el.textContent=content;$('messages').appendChild(el)};
+  const render=()=>{const box=$('messages');box.replaceChildren();if(!state.messages.length){const e=document.createElement('div');e.className='empty';e.textContent='我在这里。\n这是一版本地窗口原型。\n目前可以保存对话和记忆，AI 对话能力尚未接入。';box.appendChild(e)}else state.messages.forEach(m=>bubble(m.role,m.content));$('count').textContent=state.messages.length+' 条消息 · '+state.memories.length+' 条记忆'};
+  $('form').addEventListener('submit',e=>{e.preventDefault();const value=$('input').value.trim();if(!value)return;state.messages.push({role:'user',content:value,at:new Date().toISOString()});$('input').value='';if(save()){render();showRecall(value);$('status').textContent='已保存。相关记忆已在本机检索，但尚未发送给 AI 模型。'}});
+  $('memBtn').onclick=()=>{const p=$('panel');p.replaceChildren();const wrap=document.createElement('div');wrap.className='panel';const h=document.createElement('strong');h.textContent='本机记忆';wrap.appendChild(h);const input=document.createElement('textarea');input.placeholder='写下希望 Sadan 记住的内容';input.rows=3;wrap.appendChild(input);const add=document.createElement('button');add.textContent='保存记忆';add.onclick=()=>{const v=input.value.trim();if(!v)return;state.memories.push({content:v,at:new Date().toISOString()});save();showMemories();};wrap.appendChild(add);const list=document.createElement('div');list.id='memoryList';wrap.appendChild(list);p.appendChild(wrap);showMemories()};
+  function showMemories(){const list=$('memoryList');if(!list)return;list.replaceChildren();if(!state.memories.length){list.textContent='还没有保存的记忆。';return}state.memories.forEach((m,i)=>{const row=document.createElement('div');row.className='memory';row.textContent=m.content+' ';const del=document.createElement('button');del.textContent='删除';del.onclick=()=>{state.memories.splice(i,1);save();showMemories()};row.appendChild(del);list.appendChild(row)})}
+  $('exportBtn').onclick=()=>{const blob=new Blob([JSON.stringify({version:1,...state},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sadan-local-backup.json';a.click();URL.revokeObjectURL(url);$('status').textContent='备份文件已导出。请保存到安全的位置。'};
+  $('importBtn').onclick=()=>$('importFile').click();
+  $('importFile').onchange=async e=>{const file=e.target.files&&e.target.files[0];if(!file)return;try{const parsed=JSON.parse(await file.text());if(!parsed||!Array.isArray(parsed.messages)||!Array.isArray(parsed.memories))throw new Error('备份格式不正确');if(!confirm('导入将合并备份中的对话和记忆；不会自动删除现有内容。继续吗？'))return;const msgKeys=new Set(state.messages.map(m=>m.role+'|'+m.content+'|'+m.at));for(const m of parsed.messages){if(!m||!['user','assistant'].includes(m.role)||typeof m.content!=='string')continue;const k=m.role+'|'+m.content+'|'+(m.at||'');if(!msgKeys.has(k)){state.messages.push({role:m.role,content:m.content,at:m.at||new Date().toISOString()});msgKeys.add(k)}}const memKeys=new Set(state.memories.map(m=>m.content));for(const m of parsed.memories){if(!m||typeof m.content!=='string'||!m.content.trim())continue;if(!memKeys.has(m.content)){state.memories.push({content:m.content,at:m.at||new Date().toISOString()});memKeys.add(m.content)}}if(save()){render();$('status').textContent='备份导入完成，重复内容已尽量跳过。'}}catch(err){$('status').textContent='无法导入：'+err.message}finally{$('importFile').value=''}};
+  $('clearBtn').onclick=()=>{if(!confirm('确定清空这台设备上的所有 Sadan 本地对话和记忆？建议先导出备份。'))return;state=empty();save();render();$('panel').replaceChildren();$('status').textContent='本机记录已清空。'};
+  save();render();
+})();
+</script>
+</body>
+</html>
