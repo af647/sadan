@@ -66,6 +66,21 @@ class WorkerTests(unittest.TestCase):
         self.assertTrue(worker._is_cancelled(task_id, "worker-one"))
         self.assertFalse(worker._is_cancelled(task_id, "worker-two"))
 
+    def test_expired_worker_cannot_write_even_before_reclaim(self):
+        task_id = self.add_approved_task()
+        worker.claim_task("worker-one")
+        with db.connect() as connection:
+            connection.execute(
+                "UPDATE tasks SET lease_until = datetime('now', '-1 second') WHERE id = ?",
+                (task_id,),
+            )
+        self.assertTrue(worker._is_cancelled(task_id, "worker-one"))
+        self.assertFalse(
+            worker._save_progress(
+                task_id, [{"title": "late", "result": "must not persist"}], "worker-one"
+            )
+        )
+
     def test_worker_executes_text_steps_and_persists_progress(self):
         task_id = self.add_approved_task()
         task = worker.claim_task("test-worker")
