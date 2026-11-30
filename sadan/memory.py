@@ -32,7 +32,7 @@ def suggest_memories(message: str) -> list[dict[str, str]]:
         # surrounding chat. Preserve the user's wording rather than paraphrasing.
         start = match.start()
         tail = text[start:]
-        sentence = re.split(r"[。！？!?\\n]", tail, maxsplit=1)[0].strip()
+        sentence = re.split(r"[。！？!?\n]", tail, maxsplit=1)[0].strip()
         candidate = sentence[:500]
         if all(item["content"] != candidate for item in candidates):
             candidates.append({"category": category, "content": candidate})
