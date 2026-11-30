@@ -104,11 +104,24 @@ def openrouter_chat_proxy(payload: OpenRouterProxyInput):
             timeout=55.0,
             max_retries=0,
         )
+        client_messages = [item.model_dump() for item in payload.messages]
+        # Enforce Sadan's core voice server-side so every client uses the same persona.
+        # Client system messages are treated only as contextual notes (e.g. retrieved memories).
+        client_context = "\\n\\n".join(
+            item.content for item in payload.messages if item.role == "system"
+        ).strip()
+        system_content = build_system_prompt()
+        if client_context:
+            system_content += "\\n\\n本轮上下文资料（仅作参考，不要逐条复述）：\\n" + client_context
+        conversation_messages = [
+            {"role": "system", "content": system_content},
+            *(item for item in client_messages if item["role"] != "system"),
+        ]
         response = client.chat.completions.create(
             # OpenRouter's free router selects only free-variant models.
             # Keep the model fixed server-side; never accept a client-supplied paid model.
             model="openrouter/free",
-            messages=[item.model_dump() for item in payload.messages],
+            messages=conversation_messages,
             max_tokens=512,
             stream=False,
             extra_body={"provider": provider},
