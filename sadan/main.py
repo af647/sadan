@@ -159,8 +159,8 @@ def delete_memory(memory_id: int):
 def list_tasks():
     with connect() as db:
         rows = db.execute(
-            "SELECT id, title, description, status, result, plan_json, plan_status, created_at, updated_at "
-            "FROM tasks ORDER BY id DESC LIMIT 100"
+            "SELECT id, title, description, status, result, plan_json, plan_status, progress_json, "
+            "attempts, last_error, created_at, updated_at FROM tasks ORDER BY id DESC LIMIT 100"
         ).fetchall()
     return [dict(row) for row in rows]
 
@@ -173,7 +173,8 @@ def create_task(payload: TaskInput):
             (payload.title.strip(), payload.description.strip()),
         )
         row = db.execute(
-            "SELECT id, title, description, status, result, plan_json, plan_status, created_at, updated_at FROM tasks WHERE id = ?",
+            "SELECT id, title, description, status, result, plan_json, plan_status, progress_json, "
+            "attempts, last_error, created_at, updated_at FROM tasks WHERE id = ?",
             (cursor.lastrowid,),
         ).fetchone()
     return dict(row)
@@ -310,12 +311,12 @@ def finish_task(task_id: int, payload: TaskFinishInput):
 def cancel_task(task_id: int):
     with connect() as db:
         cursor = db.execute(
-            "UPDATE tasks SET status = 'cancelled', updated_at = CURRENT_TIMESTAMP "
-            "WHERE id = ? AND status = 'queued'",
+            "UPDATE tasks SET status = 'cancelled', lease_until = '', updated_at = CURRENT_TIMESTAMP "
+            "WHERE id = ? AND status IN ('queued', 'in_progress')",
             (task_id,),
         )
         if cursor.rowcount == 0:
-            raise HTTPException(status_code=409, detail="Only queued tasks can be cancelled")
+            raise HTTPException(status_code=409, detail="Task cannot be cancelled in its current state")
     return {"cancelled": True}
 
 
