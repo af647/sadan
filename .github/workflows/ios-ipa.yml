@@ -1,0 +1,41 @@
+name: Build Sadan iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["feature/native-ios-app"]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-ipa.yml"
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+      - name: Build for iPhone
+        run: |
+          xcodebuild \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+      - name: Package unsigned IPA
+        run: |
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Sadan.app build/Payload/
+          cd build
+          zip -qr Sadan-unsigned.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sadan-unsigned-IPA
+          path: build/Sadan-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14
