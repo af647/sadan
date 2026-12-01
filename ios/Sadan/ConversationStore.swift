@@ -50,10 +50,17 @@ final class ConversationStore: ObservableObject {
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
         persist()
 
+        let transcript = messages.filter { $0.id != replyID && !$0.content.isEmpty }
+        let memoryContext = memories.suffix(20).map { "• \($0.content)" }.joined(separator: "\n")
+        let modelPrompt = memoryContext.isEmpty
+            ? value
+            : "用户长期记忆（仅在与当前话题相关时参考）：\n\(memoryContext)\n\n用户当前消息：\(value)"
+
         Task {
             do {
                 try await engine.streamReply(
-                    to: value,
+                    to: modelPrompt,
+                    restoring: transcript,
                     onModelReady: { [weak self] in
                         self?.notice = "Sadan 已在本机运行，聊天内容不会发送到云端模型服务。"
                     },
