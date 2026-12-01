@@ -17,9 +17,9 @@ struct ChatView: View {
                     VStack(spacing: 12) {
                         Image(systemName: "bubble.left.and.bubble.right.fill")
                             .font(.system(size: 42))
-                            .foregroundStyle(.cyan)
+                            .foregroundStyle(.purple)
                         Text("我在。").font(.title2.weight(.semibold))
-                        Text("Sadan 的原生 iPhone 版本")
+                        Text("Sadan 的本地 AI")
                             .foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -37,6 +37,16 @@ struct ChatView: View {
                                         }
                                     }
                                     .id(message.id)
+                                }
+                                if store.isGenerating {
+                                    HStack {
+                                        ProgressView().tint(.purple)
+                                        Text("Sadan 正在想……")
+                                            .font(.caption)
+                                            .foregroundStyle(.secondary)
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 6)
                                 }
                             }
                             .padding()
@@ -62,10 +72,10 @@ struct ChatView: View {
                         Image(systemName: "arrow.up")
                             .font(.headline)
                             .frame(width: 44, height: 44)
-                            .background(.cyan, in: Circle())
-                            .foregroundStyle(.black)
+                            .background(.purple, in: Circle())
+                            .foregroundStyle(.white)
                     }
-                    .disabled(store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
                 }
                 .padding()
             }
@@ -88,10 +98,10 @@ struct ChatView: View {
     }
 
     private func bubble(_ message: ChatMessage) -> some View {
-        Text(message.content)
+        Text(message.content.isEmpty && message.role == .assistant ? " " : message.content)
             .padding(13)
             .foregroundStyle(message.role == .user ? .white : .primary)
-            .background(message.role == .user ? Color.blue.opacity(0.75) : Color(uiColor: .secondarySystemBackground),
+            .background(message.role == .user ? Color.purple.opacity(0.78) : Color(uiColor: .secondarySystemBackground),
                         in: RoundedRectangle(cornerRadius: 17))
             .frame(maxWidth: 310, alignment: message.role == .user ? .trailing : .leading)
     }
