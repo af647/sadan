@@ -37,7 +37,7 @@ enum MemoryRetriever {
         let scalars = Array(text.lowercased().unicodeScalars)
         let valid = scalars.filter {
             CharacterSet.alphanumerics.contains($0) ||
-            CharacterSet(charactersIn: "\u{3400}"..."\u{9fff}").contains($0)
+            (0x3400...0x9fff).contains($0.value)
         }.map(String.init)
 
         guard valid.count > 1 else { return Set(valid) }
