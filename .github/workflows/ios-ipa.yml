@@ -1,5 +1,9 @@
 name: Build Sadan iOS IPA
 
+concurrency:
+  group: sadan-ios-build
+  cancel-in-progress: true
+
 on:
   workflow_dispatch:
   push:
