@@ -67,9 +67,22 @@ final class ConversationStore: ObservableObject {
 
         // Restore a bounded recent window on cold start; the live ChatSession
         // maintains the current turn sequence after the model has loaded.
-        let transcript = Array(messages
+        let recentMessages = messages
             .filter { $0.id != replyID && $0.id != userMessage.id && !$0.content.isEmpty }
-            .suffix(24))
+            .suffix(24)
+        // Bound cold-start/session-rollover context for predictable memory use
+        // on devices with limited unified memory.
+        var remainingHistoryCharacters = 6_000
+        var transcript: [ChatMessage] = []
+        for var message in recentMessages.reversed() {
+            guard remainingHistoryCharacters > 0 else { break }
+            if message.content.count > remainingHistoryCharacters {
+                message.content = String(message.content.suffix(remainingHistoryCharacters))
+            }
+            transcript.append(message)
+            remainingHistoryCharacters -= message.content.count
+        }
+        transcript.reverse()
         let memoryContext = MemoryRetriever.context(
             from: memories,
             for: value,
