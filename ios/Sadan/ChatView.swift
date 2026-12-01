@@ -71,14 +71,14 @@ struct ChatView: View {
                         .lineLimit(1...5)
                         .padding(12)
                         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
-                    Button(action: store.send) {
-                        Image(systemName: "arrow.up")
+                    Button(action: store.isGenerating ? store.stopGeneration : store.send) {
+                        Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                             .font(.headline)
                             .frame(width: 44, height: 44)
                             .background(.purple, in: Circle())
                             .foregroundStyle(.white)
                     }
-                    .disabled(store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || store.isGenerating)
+                    .disabled(!store.isGenerating && store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding()
             }
