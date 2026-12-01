@@ -26,7 +26,7 @@ enum MemoryRetriever {
 
         let relevant = ranked.filter { $0.1 > 0.15 }.prefix(limit)
         let selected = relevant.isEmpty
-            ? memories.sorted { $0.createdAt > $1.createdAt }.prefix(min(3, limit))
+            ? Array(memories.sorted { $0.createdAt > $1.createdAt }.prefix(min(3, limit)))
             : relevant.map(\.0)
 
         guard !selected.isEmpty else { return "" }
