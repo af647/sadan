@@ -47,10 +47,9 @@ final class ConversationStore: ObservableObject {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !isGenerating else { return }
 
-        if handleMemoryCommand(value) {
-            let userMessage = ChatMessage(role: .user, content: value)
-            messages.append(userMessage)
-            messages.append(ChatMessage(role: .assistant, content: "好，我已经在这台设备上更新了这条记忆。"))
+        if let memoryReply = handleMemoryCommand(value) {
+            messages.append(ChatMessage(role: .user, content: value))
+            messages.append(ChatMessage(role: .assistant, content: memoryReply))
             draft = ""
             persist()
             return
@@ -142,17 +141,23 @@ final class ConversationStore: ObservableObject {
         addMemory(fact)
     }
 
-    private func handleMemoryCommand(_ message: String) -> Bool {
+    private func handleMemoryCommand(_ message: String) -> String? {
         let prefixes = ["忘记：", "忘记:", "删除记忆：", "删除记忆:"]
-        guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return false }
+        guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return nil }
+
         let target = String(message.dropFirst(prefix.count))
             .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !target.isEmpty else { return false }
+        guard !target.isEmpty else { return "把要删除的记忆内容告诉我，我再帮你处理。" }
+
         let previousCount = memories.count
         memories.removeAll { $0.content.localizedCaseInsensitiveContains(target) }
-        guard memories.count != previousCount else { return false }
+        let removedCount = previousCount - memories.count
+        guard removedCount > 0 else { return "我检查了本机记忆，没有找到包含这段内容的记录，没有做任何更改。" }
+
         persist()
-        return true
+        return removedCount == 1
+            ? "已经从本机记忆中删除这条内容。"
+            : "已经从本机记忆中删除了这 (removedCount) 条相关内容。"
     }
 
     func deleteMemory(id: UUID) {
@@ -173,6 +178,10 @@ final class ConversationStore: ObservableObject {
     }
 
     func importArchive(from url: URL) {
+        guard !isGenerating else {
+            notice = "请等当前回复结束后再导入备份，避免打断正在进行的对话。"
+            return
+        }
         do {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
