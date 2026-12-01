@@ -219,7 +219,8 @@ final class ConversationStore: ObservableObject {
         do {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
-            let archive = try JSONDecoder.sadan.decode(LocalArchive.self, from: Data(contentsOf: url))
+            let data = try Data(contentsOf: url, options: .mappedIfSafe)
+            let archive = try Self.decodeAndValidateArchive(from: data)
             messages = archive.messages
             memories = archive.memories
             engine.resetSession()
@@ -229,10 +230,53 @@ final class ConversationStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL),
-              let archive = try? JSONDecoder.sadan.decode(LocalArchive.self, from: data) else { return }
+        guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe),
+              let archive = try? Self.decodeAndValidateArchive(from: data) else { return }
         messages = archive.messages
         memories = archive.memories
+    }
+
+    private static func decodeAndValidateArchive(from data: Data) throws -> LocalArchive {
+        guard data.count <= ArchiveLimits.maximumBytes else {
+            throw ArchiveError.fileTooLarge
+        }
+
+        let archive = try JSONDecoder.sadan.decode(LocalArchive.self, from: data)
+        guard archive.messages.count <= ArchiveLimits.maximumMessages,
+              archive.memories.count <= ArchiveLimits.maximumMemories else {
+            throw ArchiveError.tooManyRecords
+        }
+
+        let messageIDs = archive.messages.map(\\.id)
+        let memoryIDs = archive.memories.map(\\.id)
+        guard Set(messageIDs).count == messageIDs.count,
+              Set(memoryIDs).count == memoryIDs.count else {
+            throw ArchiveError.duplicateIdentifiers
+        }
+
+        var totalCharacters = 0
+        for message in archive.messages {
+            guard message.content.count <= ArchiveLimits.maximumRecordCharacters else {
+                throw ArchiveError.recordTooLarge
+            }
+            totalCharacters += message.content.count
+            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters else {
+                throw ArchiveError.archiveTooLarge
+            }
+        }
+
+        for memory in archive.memories {
+            let value = memory.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !value.isEmpty,
+                  value.count <= ArchiveLimits.maximumMemoryCharacters else {
+                throw ArchiveError.invalidMemory
+            }
+            totalCharacters += value.count
+            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters else {
+                throw ArchiveError.archiveTooLarge
+            }
+        }
+        return archive
     }
 
     private func schedulePersistence() {
@@ -251,6 +295,35 @@ final class ConversationStore: ObservableObject {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
             try data.write(to: fileURL, options: .atomic)
         } catch { notice = "保存失败：\(error.localizedDescription)" }
+    }
+}
+
+private enum ArchiveLimits {
+    static let maximumBytes = 32 * 1_024 * 1_024
+    static let maximumMessages = 20_000
+    static let maximumMemories = 500
+    static let maximumRecordCharacters = 100_000
+    static let maximumMemoryCharacters = 4_000
+    static let maximumTotalCharacters = 8_000_000
+}
+
+private enum ArchiveError: LocalizedError {
+    case fileTooLarge
+    case tooManyRecords
+    case duplicateIdentifiers
+    case recordTooLarge
+    case archiveTooLarge
+    case invalidMemory
+
+    var errorDescription: String? {
+        switch self {
+        case .fileTooLarge: return "备份文件超过 32 MB，未导入。"
+        case .tooManyRecords: return "备份中的消息或记忆数量超出限制，未导入。"
+        case .duplicateIdentifiers: return "备份包含重复记录标识，文件可能已损坏，未导入。"
+        case .recordTooLarge: return "备份中存在过长的消息，未导入。"
+        case .archiveTooLarge: return "备份内容总量超出安全限制，未导入。"
+        case .invalidMemory: return "备份中存在空白或过长的记忆，未导入。"
+        }
     }
 }
 
