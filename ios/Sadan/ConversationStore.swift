@@ -123,6 +123,9 @@ final class ConversationStore: ObservableObject {
                 }
                 notice = Task.isCancelled ? "已停止生成。" : "本地模型已就绪。"
             } catch {
+                // A cancelled or failed stream may leave session state incomplete.
+                // Rebuild it from the persisted transcript on the next send.
+                engine.resetSession()
                 if !Task.isCancelled, let index = messages.firstIndex(where: { $0.id == replyID }) {
                     messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
                 }
