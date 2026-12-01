@@ -14,6 +14,7 @@ final class LocalModelEngine {
 
     func streamReply(
         to prompt: String,
+        restoring history: [ChatMessage],
         onModelReady: @MainActor () -> Void,
         onChunk: @MainActor (String) -> Void
     ) async throws {
@@ -21,9 +22,15 @@ final class LocalModelEngine {
             let configuration = ModelConfiguration(id: Self.modelID)
             let loaded = try await #huggingFaceLoadModelContainer(configuration: configuration)
             modelContainer = loaded
+
+            let transcript = history.map { message -> Chat.Message in
+                let role: Chat.Message.Role = message.role == .user ? .user : .assistant
+                return Chat.Message(role: role, content: message.content)
+            }
             session = ChatSession(
                 loaded,
-                instructions: SadanPersonality.systemPrompt
+                instructions: SadanPersonality.systemPrompt,
+                history: transcript
             )
             onModelReady()
         }
