@@ -247,8 +247,8 @@ final class ConversationStore: ObservableObject {
             throw ArchiveError.tooManyRecords
         }
 
-        let messageIDs = archive.messages.map(\\.id)
-        let memoryIDs = archive.memories.map(\\.id)
+        let messageIDs = archive.messages.map(\.id)
+        let memoryIDs = archive.memories.map(\.id)
         guard Set(messageIDs).count == messageIDs.count,
               Set(memoryIDs).count == memoryIDs.count else {
             throw ArchiveError.duplicateIdentifiers
