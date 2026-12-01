@@ -146,7 +146,14 @@ final class ConversationStore: ObservableObject {
     func addMemory(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
-        guard !memories.contains(where: { $0.content.localizedCaseInsensitiveCompare(value) == .orderedSame }) else {
+        guard value.count <= ArchiveLimits.maximumMemoryCharacters else {
+            notice = "单条记忆不能超过 4,000 个字符。"
+            return
+        }
+        guard !memories.contains(where: {
+            $0.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                .localizedCaseInsensitiveCompare(value) == .orderedSame
+        }) else {
             return
         }
         memories.append(SadanMemory(content: value))
