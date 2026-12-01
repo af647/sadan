@@ -203,6 +203,7 @@ final class ConversationStore: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sadan-Backup.json")
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
+            _ = try Self.decodeAndValidateArchive(from: data)
             try data.write(to: url, options: .atomic)
             return url
         } catch {
