@@ -59,7 +59,10 @@ class OpenRouterProxyTests(unittest.TestCase):
 
     def test_api_key_surrounding_whitespace_is_trimmed(self):
         fake_response = SimpleNamespace(
-            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+            choices=[SimpleNamespace(
+                message=SimpleNamespace(content="ok"),
+                finish_reason="stop",
+            )],
             model="free/test-model",
         )
         fake_client = SimpleNamespace(
