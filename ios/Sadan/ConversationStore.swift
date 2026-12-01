@@ -155,18 +155,30 @@ final class ConversationStore: ObservableObject {
             notice = "单条记忆不能超过 4,000 个字符。"
             return
         }
+        let key = Self.normalizedMemoryKey(value)
         guard !memories.contains(where: {
-            $0.content.trimmingCharacters(in: .whitespacesAndNewlines)
-                .localizedCaseInsensitiveCompare(value) == .orderedSame
+            Self.normalizedMemoryKey($0.content) == key
         }) else {
+            notice = "这条内容已经在记忆里了。"
+            return
+        }
+        // Never silently evict older memories: reaching the cap requires the
+        // user to review and remove entries explicitly.
+        guard memories.count < ArchiveLimits.maximumMemories else {
+            notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
             return
         }
         memories.append(SadanMemory(content: value))
-        // Keep the local archive bounded without discarding recent memories.
-        if memories.count > 500 {
-            memories.removeFirst(memories.count - 500)
-        }
+        notice = "已保存到本机记忆。"
         persist()
+    }
+
+    private static func normalizedMemoryKey(_ value: String) -> String {
+        value
+            .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                     locale: Locale(identifier: "zh-Hans"))
+            .split(whereSeparator: \\.isWhitespace)
+            .joined(separator: " ")
     }
 
     private func captureExplicitMemory(from message: String) {
