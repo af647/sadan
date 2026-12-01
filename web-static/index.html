@@ -55,8 +55,8 @@
     if(!value||value.length>500||/(密码|验证码|银行卡|信用卡|身份证|护照|私钥|api.?key|access.?token|病史|诊断|用药|宗教|政治立场|性取向)/i.test(value))return false;
     let learned='';
     if(/(太啰嗦|太长了|说得太多|回复太长)/.test(value))learned='回复尽量简洁，避免不必要的展开。';
-    else if(/(太机械|像机器|没有人味|客服腔|很生硬)/.test(value))learned='交流要自然、有生活感，避免客服腔和模板化表达。';
-    else if(/(别再问|不要总是问|别总问|不要引导话题|不用每次.*问题)/.test(value))learned='不要每轮都追问或刻意引导新话题，回应自然停住也可以。';
+    else if(/(太机械|像机器|人机味|太像AI|没有人味|少了人味|客服腔|很生硬)/.test(value))learned='交流要自然、有生活感，避免客服腔和模板化表达。';
+    else if(/(别再问|不要总是问|别总问|不要引导话题|不用每次.*问题|不需要每次.*问题)/.test(value))learned='不要每轮都追问或刻意引导新话题，回应自然停住也可以。';
     else if(/(以后|今后).*(直接回答|简洁一点|短一点|少分点|像正常人聊天)/.test(value))learned='优先直接、简洁、自然地交流，避免不必要的结构化回复。';
     else if(/我喜欢|我更喜欢|我希望你|我不喜欢/.test(value))learned=value.replace(/[。！？!?]+$/,'').slice(0,180);
     if(!learned)return false;
