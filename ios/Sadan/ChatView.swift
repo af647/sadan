@@ -121,6 +121,12 @@ struct ChatView: View {
                 }
                 Section("已保存的记忆") {
                     ForEach(store.memories) { memory in Text(memory.content) }
+                        .onDelete { offsets in
+                            for offset in offsets {
+                                guard store.memories.indices.contains(offset) else { continue }
+                                store.deleteMemory(id: store.memories[offset].id)
+                            }
+                        }
                 }
             }
             .navigationTitle("Sadan 的记忆")
