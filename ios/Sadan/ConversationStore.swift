@@ -134,7 +134,9 @@ final class ConversationStore: ObservableObject {
         let target = String(message.dropFirst(prefix.count))
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !target.isEmpty else { return false }
+        let previousCount = memories.count
         memories.removeAll { $0.content.localizedCaseInsensitiveContains(target) }
+        guard memories.count != previousCount else { return false }
         persist()
         return true
     }
