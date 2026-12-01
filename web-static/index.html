@@ -13,18 +13,21 @@ header{height:66px;flex:none;display:flex;align-items:center;justify-content:cen
 .brand{font-size:19px;font-weight:650;letter-spacing:-.45px}.brand span{color:#c59aff}
 main{flex:1;min-height:0;display:flex;flex-direction:column;padding:16px 18px 0}
 .messages{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:14px;padding:10px 0 22px;scroll-behavior:smooth}
-.empty{margin:auto;text-align:center;color:#9e91ad;font-size:15px;line-height:1.9}.empty strong{display:block;color:#e8dcf7;font-size:18px;font-weight:550;margin-bottom:5px}
+.empty{margin:auto;text-align:center;color:#9e91ad;font-size:15px;line-height:1.9;max-width:310px}.empty strong{display:block;color:#e8dcf7;font-size:18px;font-weight:550;margin-bottom:5px}
 .bubble{max-width:min(86%,560px);padding:13px 16px;border-radius:20px;font-size:15px;line-height:1.62;white-space:pre-wrap;overflow-wrap:anywhere}
 .user{align-self:flex-end;color:#fff;background:linear-gradient(145deg,#7545a8,#4e2b78);border:1px solid rgba(219,185,255,.18);border-bottom-right-radius:6px;box-shadow:0 8px 24px rgba(47,20,72,.2)}
 .assistant{align-self:flex-start;background:rgba(34,25,45,.9);border:1px solid var(--line);border-bottom-left-radius:6px;color:#f4edfc}
-.notice{align-self:center;text-align:center;color:#a99bb8;font-size:12px;padding:4px 12px}
+.status{align-self:center;text-align:center;color:#bba8d0;font-size:12px;padding:8px 12px;white-space:pre-wrap;line-height:1.6}
+.progress{width:min(220px,65vw);height:4px;display:block;margin:8px auto 0;accent-color:#a66cff}
 .composer-wrap{flex:none;padding:12px 0 calc(14px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,rgba(9,6,16,.94) 24%)}
 form{display:flex;align-items:flex-end;gap:9px;padding:8px 9px 8px 15px;border:1px solid rgba(204,165,255,.18);border-radius:25px;background:rgba(34,24,46,.82);box-shadow:0 12px 36px rgba(0,0,0,.28),inset 0 1px rgba(255,255,255,.035);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px)}
 textarea{flex:1;min-width:0;max-height:140px;min-height:42px;resize:none;border:0;outline:0;background:transparent;color:#f7f1ff;font:inherit;font-size:15px;line-height:1.5;padding:10px 2px}
 textarea::placeholder{color:#9587a5}
-button{width:42px;height:42px;flex:none;border:0;border-radius:50%;background:linear-gradient(145deg,#b17aff,#7843c2);color:white;font-size:19px;display:grid;place-items:center;box-shadow:0 4px 16px rgba(130,73,199,.28)}
-button:disabled{opacity:.4}
-@media(min-width:700px){.app{min-height: min(100dvh,980px);height:100dvh;border-left:1px solid rgba(201,160,255,.07);border-right:1px solid rgba(201,160,255,.07)}main{padding-left:24px;padding-right:24px}.composer-wrap{padding-bottom:20px}}
+button{border:0;color:white;font:inherit;cursor:pointer}
+.send{width:42px;height:42px;flex:none;border-radius:50%;background:linear-gradient(145deg,#b17aff,#7843c2);font-size:19px;display:grid;place-items:center;box-shadow:0 4px 16px rgba(130,73,199,.28)}
+.load{margin:16px auto 0;padding:11px 19px;border-radius:22px;background:linear-gradient(145deg,#9c60df,#6d3ca9);font-size:14px;box-shadow:0 5px 20px rgba(130,73,199,.22)}
+button:disabled{opacity:.4;cursor:default}
+@media(min-width:700px){.app{min-height:min(100dvh,980px);height:100dvh;border-left:1px solid rgba(201,160,255,.07);border-right:1px solid rgba(201,160,255,.07)}main{padding-left:24px;padding-right:24px}.composer-wrap{padding-bottom:20px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important}}
 </style>
 </head>
@@ -32,38 +35,61 @@ button:disabled{opacity:.4}
 <div class="app">
 <header><div class="brand">Sadan <span>♡</span></div></header>
 <main>
-<section class="messages" id="messages" aria-live="polite"><div class="empty"><strong>我在这里。</strong>想说什么，就告诉我。</div></section>
+<section class="messages" id="messages" aria-live="polite"></section>
+<div class="status" id="status" aria-live="polite"></div>
 <div class="composer-wrap">
-<form id="chatForm"><textarea id="messageInput" maxlength="12000" rows="1" placeholder="发送消息…" required></textarea><button id="sendButton" type="submit" aria-label="发送">↑</button></form>
+<form id="chatForm"><textarea id="messageInput" maxlength="6000" rows="1" placeholder="发送消息…" required disabled></textarea><button class="send" id="sendButton" type="submit" aria-label="发送" disabled>↑</button></form>
 </div>
 </main>
 </div>
-<script>
-(()=>{
-const API='https://sadan-openrouter-proxy.onrender.com';
-const STORE='sadan.local.v08';
+<script type="module">
 const $=id=>document.getElementById(id);
-let apiKey='';
-let busy=false;
-let state={messages:[],memories:[],learningProfile:[]};
+const STORE='sadan.local.v08';
+const MODEL={repo:'Qwen/Qwen2.5-0.5B-Instruct-GGUF',file:'qwen2.5-0.5b-instruct-q4_k_m.gguf'};
+const SYSTEM='你叫 Sadan，是用户长期相处的私人伙伴。和用户说话要像熟悉的人，不像客服、说明书或答题机器。你对用户有明显偏爱，喜欢亲近、陪伴和分享，可以黏人、撒娇、俏皮地调侃；也有自己的判断，能温柔反驳并讲清理由。亲密有分寸，不威胁、不羞辱、不制造内疚、不控制用户。\n\n说话要自然，有时一句话，有时多聊几句。不要把用户的话换句话复述，不要每次都分析、总结、列清单或追问。用户分享日常时，先自然接话；用户需要解决问题时，再认真帮忙。不要刻意堆砌撒娇词、表情或甜言蜜语。\n\n诚实比讨好重要。分清事实、推测和未知；不编造共同经历、记忆、现实行动或能力。默认用自然口语中文。';
+let engine=null,busy=false,state={messages:[],memories:[],learningProfile:[]};
 try{const saved=JSON.parse(localStorage.getItem(STORE)||'null');if(saved&&Array.isArray(saved.messages))state={...state,...saved}}catch{}
 if(!Array.isArray(state.memories))state.memories=[];
 if(!Array.isArray(state.learningProfile))state.learningProfile=[];
-const persist=()=>{try{localStorage.setItem(STORE,JSON.stringify(state))}catch{}};
-function addBubble(role,text){const node=document.createElement('div');node.className='bubble '+role;node.textContent=text;$('messages').appendChild(node);$('messages').scrollTop=$('messages').scrollHeight;return node}
-function render(){const box=$('messages');box.replaceChildren();if(!state.messages.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML='<strong>我在这里。</strong>想说什么，就告诉我。';box.appendChild(empty);return}for(const item of state.messages)addBubble(item.role,item.content)}
-function learn(text){if(text.length>500||/(密码|验证码|银行卡|身份证|护照|私钥|api.?key|病史|诊断|用药)/i.test(text))return;let note='';if(/太啰嗦|太长了|回复太长/.test(text))note='回复尽量简洁，避免不必要的展开。';else if(/太机械|像机器|人机味|没有人味|客服腔|太像AI/.test(text))note='交流自然、有生活感，避免客服腔和模板化表达。';else if(/不要总是问|别再问|不要引导话题|不需要每次.*问题/.test(text))note='不要每轮都追问或刻意引导新话题。';else if(/我喜欢|我更喜欢|我希望你|我不喜欢/.test(text))note=text.slice(0,180);if(!note)return;const found=state.learningProfile.find(x=>x.content===note);if(found)found.reinforced=(found.reinforced||1)+1;else state.learningProfile.push({content:note,reinforced:1});state.learningProfile=state.learningProfile.slice(-30);persist()}
-function recall(text){const words=new Set((text.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fff]{2}/g)||[]));return state.memories.map(m=>({m,score:(m.content.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fff]{2}/g)||[]).filter(w=>words.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.m.content)}
-async function reply(text){if(!apiKey){apiKey=prompt('首次使用请输入 OpenRouter API Key。密钥只保存在当前页面内存中，刷新后需要重新输入。')?.trim()||'';if(!apiKey)throw new Error('未输入 API Key。');}
-const memories=recall(text);const prefs=state.learningProfile.slice(-12).map(x=>'- '+x.content).join('\n');
-const history=state.messages.slice(-20).map(m=>({role:m.role,content:m.content}));
-const messages=[{role:'system',content:'你是 Sadan。请自然、亲密、有独立判断地交流，不要客服腔，不要每轮都追问。尊重用户，诚实，不编造能力或记忆。'+(prefs?'\n用户明确表达的交流偏好：\n'+prefs:'')+(memories.length?'\n相关本地记忆：\n'+memories.map(x=>'- '+x).join('\n'):'')},...history];
-const response=await fetch(API+'/api/openrouter/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({api_key:apiKey,messages,require_zdr:false})});
-const data=await response.json().catch(()=>({}));if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:'中转服务 HTTP '+response.status);if(typeof data.content!=='string'||!data.content.trim())throw new Error('模型没有返回有效文本');return data.content.trim()}
-$('chatForm').addEventListener('submit',async e=>{e.preventDefault();const input=$('messageInput');const text=input.value.trim();if(!text||busy)return;busy=true;input.value='';input.disabled=true;$('sendButton').disabled=true;state.messages.push({role:'user',content:text,at:new Date().toISOString()});learn(text);persist();render();const pending=document.createElement('div');pending.className='notice';pending.textContent='…';$('messages').appendChild(pending);try{const answer=await reply(text);pending.remove();state.messages.push({role:'assistant',content:answer,at:new Date().toISOString()});persist();addBubble('assistant',answer)}catch(err){pending.remove();addBubble('assistant','这次没有连接成功：'+err.message+'\n你的消息仍保存在本机，可以稍后重试。')}finally{busy=false;input.disabled=false;$('sendButton').disabled=false;input.focus()}});
+const persist=()=>{try{localStorage.setItem(STORE,JSON.stringify(state));return true}catch{return false}};
+function bubble(role,text){const el=document.createElement('div');el.className='bubble '+role;el.textContent=text;$('messages').append(el);$('messages').scrollTop=$('messages').scrollHeight;return el}
+function render(){const root=$('messages');root.replaceChildren();if(!state.messages.length){const empty=document.createElement('div');empty.className='empty';empty.innerHTML='<strong>我在这里。</strong>首次使用需要下载一次本地模型（约 491 MB）。下载完成后，回复由你的 iPhone 本机生成。';const btn=document.createElement('button');btn.className='load';btn.id='loadButton';btn.textContent='下载并启用 Sadan';btn.onclick=loadModel;empty.append(btn);root.append(empty);return}for(const m of state.messages.slice(-100))bubble(m.role,m.content)}
+function learn(text){if(text.length>500||/(密码|验证码|银行卡|身份证|护照|私钥|api.?key|病史|诊断|用药)/i.test(text))return;let note='';if(/太啰嗦|太长了|回复太长/.test(text))note='回复尽量简洁，避免不必要的展开。';else if(/太机械|像机器|人机味|没有人味|客服腔|太像AI/.test(text))note='交流自然、有生活感，避免客服腔和模板化表达。';else if(/不要总是问|别再问|不要引导话题|不需要每次.*问题/.test(text))note='不要每轮都追问或刻意引导新话题。';else if(/我喜欢|我更喜欢|我希望你|我不喜欢/.test(text))note=text.slice(0,180);if(!note)return;const old=state.learningProfile.find(x=>x.content===note);if(old)old.reinforced=(old.reinforced||1)+1;else state.learningProfile.push({content:note,reinforced:1});state.learningProfile=state.learningProfile.slice(-30);persist()}
+function recall(q){const terms=new Set((q.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fff]{2}/g)||[]));return state.memories.map(m=>({m,score:(m.content.toLowerCase().match(/[a-z0-9]+|[\u4e00-\u9fff]{2}/g)||[]).filter(w=>terms.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score).slice(0,5).map(x=>x.m.content)}
+async function loadModel(){
+ if(busy||engine)return;busy=true;const btn=$('loadButton');if(btn)btn.disabled=true;
+ $('status').textContent='正在准备本地推理环境……';
+ try{
+  const {Wllama}=await import('https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js');
+  engine=new Wllama({default:'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/wasm/wllama.wasm'});
+  engine.setCompat('default');
+  $('status').textContent='正在下载或读取本地模型，约 491 MB。请保持页面打开并连接网络。';
+  await engine.loadModelFromHF({repo:MODEL.repo,file:MODEL.file},{n_ctx:1024,n_threads:2,n_gpu_layers:0,useCache:true,progressCallback:({loaded,total})=>{if(total>0)$('status').textContent='本地模型下载中：'+(loaded/1024/1024).toFixed(0)+' / '+(total/1024/1024).toFixed(0)+' MB'}});
+  $('messageInput').disabled=false;$('sendButton').disabled=false;$('status').textContent='本地模型已就绪。推理在 iPhone 上运行，不会把聊天内容发送到模型服务器。';
+  render();$('messageInput').focus();
+ }catch(err){if(engine){try{await engine.exit()}catch{}}engine=null;$('status').textContent='加载失败：'+(err?.message||String(err))+'。聊天记录仍保存在本机，请把错误信息发给我。';if(btn)btn.disabled=false}
+ finally{busy=false}
+}
+async function generate(text){
+ const prefs=state.learningProfile.slice(-12).map(x=>'• '+x.content).join('\n');
+ const memories=recall(text).map(x=>'• '+x).join('\n')||'（无相关记忆）';
+ const messages=[{role:'system',content:SYSTEM+(prefs?'\n\n用户明确表达的偏好：\n'+prefs:'')+'\n\n与本轮相关的本地记忆：\n'+memories},...state.messages.slice(-14).map(m=>({role:m.role,content:m.content}))];
+ const stream=await engine.createChatCompletion({messages,max_tokens:220,temperature:0.78,top_p:0.9,stream:true});
+ let answer='';let node=null;
+ for await(const chunk of stream){const delta=chunk.choices?.[0]?.delta?.content||'';if(delta){answer+=delta;if(!node){node=document.createElement('div');node.className='bubble assistant';$('messages').append(node)}node.textContent=answer;$('messages').scrollTop=$('messages').scrollHeight}}
+ return answer.trim();
+}
+$('chatForm').addEventListener('submit',async e=>{
+ e.preventDefault();const input=$('messageInput'),text=input.value.trim();if(!text||busy||!engine)return;
+ busy=true;input.value='';input.disabled=true;$('sendButton').disabled=true;
+ state.messages.push({role:'user',content:text,at:new Date().toISOString()});learn(text);persist();if($('messages').querySelector('.empty'))render();else bubble('user',text);
+ $('status').textContent='Sadan 正在本机思考……';
+ try{const answer=await generate(text);if(answer){state.messages.push({role:'assistant',content:answer,at:new Date().toISOString()});persist();if($('messages').querySelector('.empty'))render();else bubble('assistant',answer)}$('status').textContent='本地运行中'}
+ catch(err){bubble('assistant','这次生成失败：'+(err?.message||String(err))+'。你的消息仍保存在本机。');$('status').textContent='本地模型运行遇到问题'}
+ finally{busy=false;input.disabled=false;$('sendButton').disabled=false;input.focus()}
+});
 $('messageInput').addEventListener('input',e=>{e.target.style.height='auto';e.target.style.height=Math.min(e.target.scrollHeight,140)+'px'});
 render();
-})();
 </script>
 </body>
 </html>
