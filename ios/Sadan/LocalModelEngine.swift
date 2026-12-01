@@ -29,7 +29,7 @@ final class LocalModelEngine {
             }
             session = ChatSession(
                 loaded,
-                instructions: SadanPersonality.systemPrompt,
+                instructions: SadanCore.modelInstructions,
                 history: transcript
             )
             onModelReady()
