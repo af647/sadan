@@ -12,6 +12,11 @@ final class LocalModelEngine {
     private var session: ChatSession?
     private var modelContainer: ModelContainer?
 
+    func resetSession() {
+        session = nil
+        modelContainer = nil
+    }
+
     func streamReply(
         to prompt: String,
         restoring history: [ChatMessage],
