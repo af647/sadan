@@ -29,6 +29,7 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var isGenerating = false
 
     private let engine = LocalModelEngine()
+    private var persistenceTask: Task<Void, Never>?
 
     private let fileURL: URL = {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -90,7 +91,7 @@ final class ConversationStore: ObservableObject {
                         guard let self,
                               let index = self.messages.firstIndex(where: { $0.id == replyID }) else { return }
                         self.messages[index].content += chunk
-                        self.persist()
+                        self.schedulePersistence()
                     }
                 )
                 if let index = messages.firstIndex(where: { $0.id == replyID }),
@@ -169,6 +170,7 @@ final class ConversationStore: ObservableObject {
             let archive = try JSONDecoder.sadan.decode(LocalArchive.self, from: Data(contentsOf: url))
             messages = archive.messages
             memories = archive.memories
+            engine.resetSession()
             persist()
             notice = "备份已导入。"
         } catch { notice = "导入失败：\(error.localizedDescription)" }
@@ -181,7 +183,18 @@ final class ConversationStore: ObservableObject {
         memories = archive.memories
     }
 
+    private func schedulePersistence() {
+        persistenceTask?.cancel()
+        persistenceTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled, let self else { return }
+            self.persist()
+        }
+    }
+
     private func persist() {
+        persistenceTask?.cancel()
+        persistenceTask = nil
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
             try data.write(to: fileURL, options: .atomic)
