@@ -54,6 +54,9 @@ struct ChatView: View {
                         .onChange(of: store.messages.count) { _, _ in
                             if let last = store.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
                         }
+                        .onChange(of: store.messages.last?.content) { _, _ in
+                            if let last = store.messages.last { proxy.scrollTo(last.id, anchor: .bottom) }
+                        }
                     }
                 }
 
