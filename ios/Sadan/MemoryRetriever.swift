@@ -37,9 +37,15 @@ enum MemoryRetriever {
         }
 
         var selected: [String] = []
+        var seenContent = Set<String>()
         var usedCharacters = 0
         for item in ranked {
             guard selected.count < limit else { break }
+            let normalizedContent = item.memory.content
+                .split(whereSeparator: \\.isWhitespace)
+                .joined(separator: " ")
+                .lowercased()
+            guard seenContent.insert(normalizedContent).inserted else { continue }
             let line = "• \(item.memory.content)"
             let separatorCount = selected.isEmpty ? 0 : 1
             guard usedCharacters + line.count + separatorCount <= maximumCharacters else {
