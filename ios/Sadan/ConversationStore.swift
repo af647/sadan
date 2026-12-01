@@ -191,6 +191,47 @@ final class ConversationStore: ObservableObject {
     }
 
     private func handleMemoryCommand(_ message: String) -> String? {
+        let updatePrefixes = ["更新记忆：", "更新记忆:"]
+        if let prefix = updatePrefixes.first(where: { message.hasPrefix($0) }) {
+            let instruction = String(message.dropFirst(prefix.count))
+            let parts = instruction.components(separatedBy: "=>")
+            guard parts.count == 2 else {
+                return "请按“更新记忆：旧内容 => 新内容”的格式告诉我。"
+            }
+            let target = parts[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            let replacement = parts[1].trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !target.isEmpty, !replacement.isEmpty else {
+                return "旧内容和新内容都不能为空，记忆没有更改。"
+            }
+            guard replacement.count <= ArchiveLimits.maximumMemoryCharacters else {
+                return "新记忆超过 4,000 个字符，记忆没有更改。"
+            }
+
+            let exact = memories.filter {
+                Self.normalizedMemoryKey($0.content) == Self.normalizedMemoryKey(target)
+            }
+            let matches = exact.isEmpty
+                ? memories.filter { $0.content.localizedCaseInsensitiveContains(target) }
+                : exact
+            guard matches.count == 1, let match = matches.first else {
+                if matches.isEmpty { return "没有找到对应的旧记忆，未做更改。" }
+                return "有多条记忆符合旧内容。请提供完整旧内容，避免更新错记录。"
+            }
+            let newKey = Self.normalizedMemoryKey(replacement)
+            guard !memories.contains(where: {
+                $0.id != match.id && Self.normalizedMemoryKey($0.content) == newKey
+            }) else {
+                return "新内容已经存在于另一条记忆中。为避免重复，未做更改。"
+            }
+            guard let index = memories.firstIndex(where: { $0.id == match.id }) else {
+                return "记忆状态已变化，请重新尝试。"
+            }
+            memories[index].content = replacement
+            memories[index].createdAt = Date()
+            persist()
+            return "已更新这条本机记忆。"
+        }
+
         let prefixes = ["忘记：", "忘记:", "删除记忆：", "删除记忆:"]
         guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return nil }
 
