@@ -119,21 +119,35 @@ struct ChatView: View {
     private var memoriesSheet: some View {
         NavigationStack {
             List {
-                Section("添加一条记忆") {
-                    TextField("例如：我喜欢……", text: $memoryDraft)
+                Section {
+                    TextField("例如：我喜欢……", text: $memoryDraft, axis: .vertical)
+                        .lineLimit(1...4)
                     Button("保存记忆") {
                         store.addMemory(memoryDraft)
                         memoryDraft = ""
                     }
+                    .disabled(memoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                } header: {
+                    Text("添加一条记忆")
+                } footer: {
+                    Text("记忆只保存在本机。也可以在聊天中使用“记住：内容”保存、“更新记忆：旧内容 => 新内容”修改，或“忘记：内容”删除。")
                 }
-                Section("已保存的记忆") {
-                    ForEach(store.memories) { memory in Text(memory.content) }
+                Section("已保存的记忆（\(store.memories.count)/500）") {
+                    if store.memories.isEmpty {
+                        Text("还没有保存记忆。你明确告诉 Sadan 要记住的内容，会出现在这里。")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(store.memories) { memory in
+                            Text(memory.content)
+                                .textSelection(.enabled)
+                        }
                         .onDelete { offsets in
                             for offset in offsets.sorted(by: >) {
                                 guard store.memories.indices.contains(offset) else { continue }
                                 store.deleteMemory(id: store.memories[offset].id)
                             }
                         }
+                    }
                 }
             }
             .navigationTitle("Sadan 的记忆")
