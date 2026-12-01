@@ -149,15 +149,24 @@ final class ConversationStore: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !target.isEmpty else { return "把要删除的记忆内容告诉我，我再帮你处理。" }
 
-        let previousCount = memories.count
-        memories.removeAll { $0.content.localizedCaseInsensitiveContains(target) }
-        let removedCount = previousCount - memories.count
-        guard removedCount > 0 else { return "我检查了本机记忆，没有找到包含这段内容的记录，没有做任何更改。" }
+        let exactMatches = memories.filter {
+            $0.content.trimmingCharacters(in: .whitespacesAndNewlines)
+                .localizedCaseInsensitiveCompare(target) == .orderedSame
+        }
+        let matches = exactMatches.isEmpty
+            ? memories.filter { $0.content.localizedCaseInsensitiveContains(target) }
+            : exactMatches
 
+        guard !matches.isEmpty else {
+            return "我检查了本机记忆，没有找到包含这段内容的记录，没有做任何更改。"
+        }
+        guard matches.count == 1, let match = matches.first else {
+            return "有 \(matches.count) 条记忆都包含这段内容。为了避免误删，请把要删除的那条记忆说得更具体一些。"
+        }
+
+        memories.removeAll { $0.id == match.id }
         persist()
-        return removedCount == 1
-            ? "已经从本机记忆中删除这条内容。"
-            : "已经从本机记忆中删除了这 (removedCount) 条相关内容。"
+        return "已经从本机记忆中删除这条内容。"
     }
 
     func deleteMemory(id: UUID) {
