@@ -42,9 +42,10 @@ enum MemoryRetriever {
         for item in ranked {
             guard selected.count < limit else { break }
             let normalizedContent = item.memory.content
+                .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
+                         locale: Locale(identifier: "zh-Hans"))
                 .split(whereSeparator: \\.isWhitespace)
                 .joined(separator: " ")
-                .lowercased()
             guard seenContent.insert(normalizedContent).inserted else { continue }
             let line = "• \(item.memory.content)"
             let separatorCount = selected.isEmpty ? 0 : 1
