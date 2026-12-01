@@ -1,18 +1,31 @@
 # Sadan iOS
 
-This directory contains the first native SwiftUI app target. The deployment target is iOS 17, so it includes iOS 18.7.2 devices.
+Native SwiftUI app for iPhone. The deployment target is iOS 17, including the user's iOS 18.7.2 device.
 
-## Current scope
+## Current native milestone
 
-- Native SwiftUI chat shell.
-- On-device JSON persistence for messages and user-authored memories.
-- JSON backup export/import.
-- Sadan personality core ported into the native app.
+- Native SwiftUI conversation interface with the approved minimal dark-purple direction.
+- Local JSON persistence for messages and user-authored memories, plus JSON backup import/export.
+- On-device inference through Apple's Metal GPU using MLX Swift.
+- First model candidate: `iktino/Qwen3.5-4B-MLX-4bit-text` (Qwen3.5 4B, 4-bit MLX, text-only).
+- Token-by-token streaming into the chat view.
+- No API key, OpenRouter proxy, or remote inference endpoint.
 
-The current milestone is a native app shell. It does **not yet run a language model**: the composer currently saves messages locally without generating assistant replies. Local model runtime integration is a separate milestone. Do not describe this build as a functioning offline AI assistant.
+The first model download requires an internet connection and approximately 2.4 GB of model files. Once downloaded, inference runs locally and can work offline. Model weights are downloaded from Hugging Face; this does not mean conversation content is sent there.
+
+This is an integration milestone, not yet a verified release. The model has not been benchmarked on the user's iPhone 15 Pro. Actual memory use, thermal behavior, first-token latency, sustained tokens/second, and long-context quality must be tested on-device before calling it production-ready. The app currently keeps its live MLX chat session in memory; persistent transcript restoration into the model's KV cache is a follow-up task.
 
 ## Build an unsigned IPA
 
-GitHub Actions runs on a macOS runner with XcodeGen. Open Actions, choose **Build Sadan iOS IPA**, and run the workflow. It also runs after changes to `ios/` on the `feature/native-ios-app` branch. Download the `Sadan-unsigned-IPA` artifact, import it into a compatible signing tool, and sign it with your own certificate and provisioning profile. Never upload a P12 file, certificate password, or provisioning profile to this repository.
+GitHub Actions runs on a macOS 26 runner with XcodeGen. Changes under `ios/` on `feature/native-ios-app` trigger **Build Sadan iOS IPA**. The workflow generates the Xcode project, resolves Swift packages, builds for iPhone without signing, and uploads the `Sadan-unsigned-IPA` artifact.
 
-For local builds, install Xcode and XcodeGen, then run `cd ios && xcodegen generate` followed by `xcodebuild -project ios/Sadan.xcodeproj -scheme Sadan -sdk iphoneos CODE_SIGNING_ALLOWED=NO build`.
+Download the artifact from the completed GitHub Actions run, then import it into a compatible signing tool and sign it with your own certificate and provisioning profile. Never upload a P12 file, certificate password, or provisioning profile to this repository.
+
+For local builds, install Xcode 26 and XcodeGen, then run:
+
+```bash
+cd ios
+xcodegen generate
+cd ..
+xcodebuild -project ios/Sadan.xcodeproj -scheme Sadan -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+```
