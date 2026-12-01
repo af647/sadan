@@ -26,6 +26,9 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var memories: [SadanMemory] = []
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
+    @Published private(set) var isGenerating = false
+
+    private let engine = LocalModelEngine()
 
     private let fileURL: URL = {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -37,11 +40,44 @@ final class ConversationStore: ObservableObject {
 
     func send() {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty, !isGenerating else { return }
+
         messages.append(ChatMessage(role: .user, content: value))
+        let replyID = UUID()
+        messages.append(ChatMessage(id: replyID, role: .assistant, content: ""))
         draft = ""
-        notice = "消息已保存到本机。模型引擎接入后即可生成回复。"
+        isGenerating = true
+        notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
         persist()
+
+        Task {
+            do {
+                try await engine.streamReply(
+                    to: value,
+                    onModelReady: { [weak self] in
+                        self?.notice = "Sadan 已在本机运行，聊天内容不会发送到云端模型服务。"
+                    },
+                    onChunk: { [weak self] chunk in
+                        guard let self,
+                              let index = self.messages.firstIndex(where: { $0.id == replyID }) else { return }
+                        self.messages[index].content += chunk
+                        self.persist()
+                    }
+                )
+                if let index = messages.firstIndex(where: { $0.id == replyID }),
+                   messages[index].content.isEmpty {
+                    messages[index].content = "模型没有生成文字，请再试一次。"
+                }
+                notice = "本地模型已就绪。"
+            } catch {
+                if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                    messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
+                }
+                notice = "本地模型暂不可用。"
+            }
+            isGenerating = false
+            persist()
+        }
     }
 
     func addMemory(_ text: String) {
