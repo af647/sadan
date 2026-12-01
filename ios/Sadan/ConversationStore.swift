@@ -103,7 +103,8 @@ final class ConversationStore: ObservableObject {
                         self.schedulePersistence()
                     }
                 )
-                if let index = messages.firstIndex(where: { $0.id == replyID }),
+                if !Task.isCancelled,
+                   let index = messages.firstIndex(where: { $0.id == replyID }),
                    messages[index].content.isEmpty {
                     messages[index].content = "模型没有生成文字，请再试一次。"
                 }
