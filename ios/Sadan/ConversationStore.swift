@@ -42,6 +42,7 @@ final class ConversationStore: ObservableObject {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !isGenerating else { return }
 
+        captureExplicitMemory(from: value)
         let userMessage = ChatMessage(role: .user, content: value)
         messages.append(userMessage)
         let replyID = UUID()
@@ -99,8 +100,24 @@ final class ConversationStore: ObservableObject {
     func addMemory(_ text: String) {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return }
+        guard !memories.contains(where: { $0.content.localizedCaseInsensitiveCompare(value) == .orderedSame }) else {
+            return
+        }
         memories.append(SadanMemory(content: value))
+        // Keep the local archive bounded without discarding recent memories.
+        if memories.count > 500 {
+            memories.removeFirst(memories.count - 500)
+        }
         persist()
+    }
+
+    private func captureExplicitMemory(from message: String) {
+        let prefixes = ["请记住：", "请记住:", "记住：", "记住:"]
+        guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return }
+        let fact = String(message.dropFirst(prefix.count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !fact.isEmpty else { return }
+        addMemory(fact)
     }
 
     func exportArchive() -> URL? {
