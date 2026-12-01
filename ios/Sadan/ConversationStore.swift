@@ -42,6 +42,14 @@ final class ConversationStore: ObservableObject {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !isGenerating else { return }
 
+        if handleMemoryCommand(value) {
+            let userMessage = ChatMessage(role: .user, content: value)
+            messages.append(userMessage)
+            messages.append(ChatMessage(role: .assistant, content: "好，我已经在这台设备上更新了这条记忆。"))
+            draft = ""
+            persist()
+            return
+        }
         captureExplicitMemory(from: value)
         let userMessage = ChatMessage(role: .user, content: value)
         messages.append(userMessage)
@@ -118,6 +126,22 @@ final class ConversationStore: ObservableObject {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !fact.isEmpty else { return }
         addMemory(fact)
+    }
+
+    private func handleMemoryCommand(_ message: String) -> Bool {
+        let prefixes = ["忘记：", "忘记:", "删除记忆：", "删除记忆:"]
+        guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return false }
+        let target = String(message.dropFirst(prefix.count))
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !target.isEmpty else { return false }
+        memories.removeAll { $0.content.localizedCaseInsensitiveContains(target) }
+        persist()
+        return true
+    }
+
+    func deleteMemory(id: UUID) {
+        memories.removeAll { $0.id == id }
+        persist()
     }
 
     func exportArchive() -> URL? {
