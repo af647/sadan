@@ -33,6 +33,10 @@ final class ConversationStore: ObservableObject {
     private let fileURL: URL = {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        // Keep private conversation data out of automatic iCloud device backups.
+        var protection = URLResourceValues()
+        protection.isExcludedFromBackup = true
+        try? root.setResourceValues(protection)
         return root.appendingPathComponent("sadan-conversation.json")
     }()
 
