@@ -30,6 +30,7 @@ final class ConversationStore: ObservableObject {
 
     private let engine = LocalModelEngine()
     private var persistenceTask: Task<Void, Never>?
+    private var generationTask: Task<Void, Never>?
 
     private let fileURL: URL = {
         let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -87,7 +88,7 @@ final class ConversationStore: ObservableObject {
             \(value)
             """
 
-        Task {
+        generationTask = Task {
             do {
                 try await engine.streamReply(
                     to: modelPrompt,
@@ -106,16 +107,23 @@ final class ConversationStore: ObservableObject {
                    messages[index].content.isEmpty {
                     messages[index].content = "模型没有生成文字，请再试一次。"
                 }
-                notice = "本地模型已就绪。"
+                notice = Task.isCancelled ? "已停止生成。" : "本地模型已就绪。"
             } catch {
-                if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                if !Task.isCancelled, let index = messages.firstIndex(where: { $0.id == replyID }) {
                     messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
                 }
-                notice = "本地模型暂不可用。"
+                notice = Task.isCancelled ? "已停止生成。" : "本地模型暂不可用。"
             }
             isGenerating = false
+            generationTask = nil
             persist()
         }
+    }
+
+    func stopGeneration() {
+        guard isGenerating else { return }
+        notice = "正在停止生成……"
+        generationTask?.cancel()
     }
 
     func addMemory(_ text: String) {
