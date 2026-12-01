@@ -40,7 +40,7 @@ enum MemoryRetriever {
         var usedCharacters = 0
         for item in ranked {
             guard selected.count < limit else { break }
-            let line = "• \\(item.memory.content)"
+            let line = "• \(item.memory.content)"
             let separatorCount = selected.isEmpty ? 0 : 1
             guard usedCharacters + line.count + separatorCount <= maximumCharacters else {
                 continue
