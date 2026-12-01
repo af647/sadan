@@ -31,8 +31,10 @@ final class LocalModelEngine {
             let loaded = try await #huggingFaceLoadModelContainer(configuration: configuration)
             try Task.checkCancellation()
             modelContainer = loaded
-            onModelReady()
         }
+
+        try Task.checkCancellation()
+        onModelReady()
 
         if session == nil, let modelContainer {
             let transcript = history.map { message -> Chat.Message in
