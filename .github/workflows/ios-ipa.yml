@@ -6,11 +6,6 @@ concurrency:
 
 on:
   workflow_dispatch:
-  push:
-    branches: ["feature/native-ios-app"]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-ipa.yml"
 
 permissions:
   contents: read
