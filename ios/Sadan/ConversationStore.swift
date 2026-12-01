@@ -51,9 +51,9 @@ final class ConversationStore: ObservableObject {
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
         persist()
 
-        let transcript = messages
+        let transcript = Array(messages
             .filter { $0.id != replyID && $0.id != userMessage.id && !$0.content.isEmpty }
-            .suffix(40)
+            .suffix(40))
         let memoryContext = memories.suffix(20).map { "• \($0.content)" }.joined(separator: "\n")
         let modelPrompt = memoryContext.isEmpty
             ? value
