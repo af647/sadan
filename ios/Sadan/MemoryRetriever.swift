@@ -74,7 +74,7 @@ enum MemoryRetriever {
         func flushChineseRun() {
             guard !chineseRun.isEmpty else { return }
             if chineseRun.count == 1 {
-                result.insert(chineseRun[0])
+                // Ignore isolated Chinese characters; they are usually grammatical noise.
             } else {
                 for index in 0..<(chineseRun.count - 1) {
                     let bigram = chineseRun[index] + chineseRun[index + 1]
