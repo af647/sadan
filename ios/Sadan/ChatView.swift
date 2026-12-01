@@ -69,6 +69,11 @@ struct ChatView: View {
                 HStack(alignment: .bottom, spacing: 10) {
                     TextField("跟我说说话……", text: $store.draft, axis: .vertical)
                         .lineLimit(1...5)
+                        .submitLabel(.send)
+                        .onSubmit {
+                            if !store.isGenerating { store.send() }
+                        }
+                        .accessibilityLabel("发送给 Sadan 的消息")
                         .padding(12)
                         .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
                     Button(action: store.isGenerating ? store.stopGeneration : store.send) {
@@ -78,6 +83,8 @@ struct ChatView: View {
                             .background(.purple, in: Circle())
                             .foregroundStyle(.white)
                     }
+                    .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
+                    .accessibilityHint(store.isGenerating ? "停止当前回复" : "发送输入的消息")
                     .disabled(!store.isGenerating && store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding()
