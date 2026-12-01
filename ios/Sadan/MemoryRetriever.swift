@@ -6,9 +6,10 @@ enum MemoryRetriever {
     static func context(
         from memories: [SadanMemory],
         for query: String,
-        limit: Int = 6
+        limit: Int = 6,
+        maximumCharacters: Int = 1_800
     ) -> String {
-        guard !memories.isEmpty, limit > 0 else { return "" }
+        guard !memories.isEmpty, limit > 0, maximumCharacters > 0 else { return "" }
 
         let queryTerms = terms(in: query)
         guard !queryTerms.isEmpty else { return "" }
@@ -35,9 +36,19 @@ enum MemoryRetriever {
             return $0.score > $1.score
         }
 
-        let selected = ranked.prefix(limit).map(\.memory)
-        guard !selected.isEmpty else { return "" }
-        return selected.map { "• \($0.content)" }.joined(separator: "\n")
+        var selected: [String] = []
+        var usedCharacters = 0
+        for item in ranked {
+            guard selected.count < limit else { break }
+            let line = "• \\(item.memory.content)"
+            let separatorCount = selected.isEmpty ? 0 : 1
+            guard usedCharacters + line.count + separatorCount <= maximumCharacters else {
+                continue
+            }
+            selected.append(line)
+            usedCharacters += line.count + separatorCount
+        }
+        return selected.joined(separator: "\n")
     }
 
     private static func terms(in text: String) -> Set<String> {
