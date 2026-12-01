@@ -11,10 +11,13 @@ final class LocalModelEngine {
 
     private var session: ChatSession?
     private var modelContainer: ModelContainer?
+    private var turnsInSession = 0
+    private let maximumTurnsPerSession = 8
 
     func resetSession() {
+        // Drop conversation state but keep the already-loaded model weights.
         session = nil
-        modelContainer = nil
+        turnsInSession = 0
     }
 
     func streamReply(
@@ -23,23 +26,25 @@ final class LocalModelEngine {
         onModelReady: @MainActor () -> Void,
         onChunk: @MainActor (String) -> Void
     ) async throws {
-        if session == nil {
+        if modelContainer == nil {
             let configuration = ModelConfiguration(id: Self.modelID)
             let loaded = try await #huggingFaceLoadModelContainer(configuration: configuration)
             try Task.checkCancellation()
             modelContainer = loaded
+            onModelReady()
+        }
 
+        if session == nil, let modelContainer {
             let transcript = history.map { message -> Chat.Message in
                 let role: Chat.Message.Role = message.role == .user ? .user : .assistant
                 return Chat.Message(role: role, content: message.content)
             }
             session = ChatSession(
-                loaded,
+                modelContainer,
                 instructions: SadanCore.modelInstructions,
                 history: transcript
             )
             try Task.checkCancellation()
-            onModelReady()
         }
 
         guard let session else {
@@ -51,6 +56,14 @@ final class LocalModelEngine {
             onChunk(chunk)
         }
         try Task.checkCancellation()
+
+        turnsInSession += 1
+        if turnsInSession >= maximumTurnsPerSession {
+            // Rebuild from the bounded transcript on the next turn so KV cache
+            // and conversation context cannot grow without limit.
+            self.session = nil
+            turnsInSession = 0
+        }
     }
 }
 
