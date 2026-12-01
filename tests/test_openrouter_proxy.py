@@ -75,7 +75,7 @@ class OpenRouterProxyTests(unittest.TestCase):
             messages=[main.ProxyMessage(role="user", content="test")],
             require_zdr=True,
         )
-        with patch.object(main, "OpenAI") as client_factory:
+        with patch.object(main, "OpenAI", return_value=fake_client) as client_factory:
             main.openrouter_chat_proxy(payload)
         self.assertEqual(client_factory.call_args.kwargs["api_key"], "sk-or-v1-test-key-not-real")
 
