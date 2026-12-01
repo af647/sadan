@@ -1,16 +1,11 @@
 import Foundation
-import MLXLLM
-import MLXLMCommon
-import MLXHuggingFace
-import HuggingFace
-import Tokenizers
 
+/// Temporary diagnostic engine.
+/// This branch intentionally removes MLX packages to isolate the Xcode
+/// project/dependency-graph failure. It is not the production local model.
 @MainActor
 final class LocalModelEngine {
-    static let modelID = "iktino/Qwen3.5-4B-MLX-4bit-text"
-
-    private var session: ChatSession?
-    private var modelContainer: ModelContainer?
+    static let modelID = "diagnostic-build-only"
 
     func streamReply(
         to prompt: String,
@@ -18,37 +13,15 @@ final class LocalModelEngine {
         onModelReady: @MainActor () -> Void,
         onChunk: @MainActor (String) -> Void
     ) async throws {
-        if session == nil {
-            let configuration = ModelConfiguration(id: Self.modelID)
-            let loaded = try await #huggingFaceLoadModelContainer(configuration: configuration)
-            modelContainer = loaded
-
-            let transcript = history.map { message -> Chat.Message in
-                let role: Chat.Message.Role = message.role == .user ? .user : .assistant
-                return Chat.Message(role: role, content: message.content)
-            }
-            session = ChatSession(
-                loaded,
-                instructions: SadanCore.modelInstructions,
-                history: transcript
-            )
-            onModelReady()
-        }
-
-        guard let session else {
-            throw LocalModelError.sessionUnavailable
-        }
-
-        for try await chunk in session.streamResponse(to: prompt) {
-            onChunk(chunk)
-        }
+        onModelReady()
+        throw LocalModelError.modelTemporarilyDisabled
     }
 }
 
 enum LocalModelError: LocalizedError {
-    case sessionUnavailable
+    case modelTemporarilyDisabled
 
     var errorDescription: String? {
-        "本地模型会话尚未建立，请重试。"
+        "这是构建诊断版本：本地模型暂时停用，聊天界面和本地记忆用于验证 iOS 工程能否成功编译。"
     }
 }
