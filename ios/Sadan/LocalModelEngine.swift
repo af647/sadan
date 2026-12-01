@@ -26,6 +26,7 @@ final class LocalModelEngine {
         if session == nil {
             let configuration = ModelConfiguration(id: Self.modelID)
             let loaded = try await #huggingFaceLoadModelContainer(configuration: configuration)
+            try Task.checkCancellation()
             modelContainer = loaded
 
             let transcript = history.map { message -> Chat.Message in
@@ -37,6 +38,7 @@ final class LocalModelEngine {
                 instructions: SadanCore.modelInstructions,
                 history: transcript
             )
+            try Task.checkCancellation()
             onModelReady()
         }
 
@@ -45,8 +47,10 @@ final class LocalModelEngine {
         }
 
         for try await chunk in session.streamResponse(to: prompt) {
+            try Task.checkCancellation()
             onChunk(chunk)
         }
+        try Task.checkCancellation()
     }
 }
 
