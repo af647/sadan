@@ -44,7 +44,7 @@ enum MemoryRetriever {
             let normalizedContent = item.memory.content
                 .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                          locale: Locale(identifier: "zh-Hans"))
-                .split(whereSeparator: \\.isWhitespace)
+                .split(whereSeparator: \.isWhitespace)
                 .joined(separator: " ")
             guard seenContent.insert(normalizedContent).inserted else { continue }
             let line = "• \(item.memory.content)"
