@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import UIKit
 import PhotosUI
 import PDFKit
+import ImageIO
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
@@ -449,6 +450,9 @@ private struct ChatComposerView: View {
                         .lineLimit(2)
                     Button {
                         self.selectedPhoto = nil
+                        if let selectedPhotoURL {
+                            try? FileManager.default.removeItem(at: selectedPhotoURL)
+                        }
                         selectedPhotoURL = nil
                         selectedPhotoItem = nil
                     } label: {
@@ -467,8 +471,7 @@ private struct ChatComposerView: View {
             Task {
                 guard let item,
                       let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data),
-                      let jpeg = image.jpegData(compressionQuality: 0.88) else { return }
+                      let (image, jpeg) = Self.makePreviewAndJPEG(from: data) else { return }
                 do {
                     let directory = FileManager.default.temporaryDirectory
                         .appendingPathComponent("SadanAttachments", isDirectory: true)
@@ -479,6 +482,9 @@ private struct ChatComposerView: View {
                     let imageURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
                     try jpeg.write(to: imageURL, options: .atomic)
                     await MainActor.run {
+                        if let previousURL = selectedPhotoURL {
+                            try? FileManager.default.removeItem(at: previousURL)
+                        }
                         selectedPhoto = image
                         selectedPhotoURL = imageURL
                     }
@@ -511,6 +517,23 @@ private struct ChatComposerView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .bottom)
         }
+    }
+
+    /// Downsamples large camera images before decoding to keep peak memory predictable.
+    private static func makePreviewAndJPEG(from data: Data) -> (UIImage, Data)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 1536,
+            kCGImageSourceShouldCacheImmediately: false
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {
+            return nil
+        }
+        let image = UIImage(cgImage: cgImage)
+        guard let jpeg = image.jpegData(compressionQuality: 0.82) else { return nil }
+        return (image, jpeg)
     }
 
     private var sendIsDisabled: Bool {
