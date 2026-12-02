@@ -591,7 +591,7 @@ private struct ChatComposerView: View {
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 1536,
+            kCGImageSourceThumbnailMaxPixelSize: 1024,
             kCGImageSourceShouldCacheImmediately: false
         ]
         guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else {

@@ -800,11 +800,3 @@ private extension JSONDecoder {
     }
 }
 
-private enum LocalVisionError: LocalizedError {
-    case conversationBusy
-    var errorDescription: String? {
-        switch self {
-        case .conversationBusy: return "请等当前回复结束后再分析图片。"
-        }
-    }
-}

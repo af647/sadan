@@ -29,6 +29,9 @@ final class LocalVisionEngine {
     }
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
+        // Main-actor methods are reentrant across await points. Hold this guard for
+        // the entire load + inference operation, not just the initial model download.
+        guard !isLoading else { throw LocalVisionError.conversationBusy }
         try Task.checkCancellation()
         guard imageURL.isFileURL,
               FileManager.default.fileExists(atPath: imageURL.path) else {
@@ -40,21 +43,21 @@ final class LocalVisionEngine {
             throw LocalVisionError.imageTooLarge
         }
         let safePrompt = String(prompt.prefix(2_000))
+        isLoading = true
+        defer {
+            isLoading = false
+            activeLoadID = nil
+        }
         let container: ModelContainer
         if let modelContainer {
             container = modelContainer
         } else {
-            isLoading = true
             onStatusChange?("正在下载并加载本地视觉模型，首次使用需要下载模型文件……")
             let loadID = UUID()
             activeLoadID = loadID
             // Even a failed or cancelled load may have populated MLX buffers.
             // Keep the cleanup obligation until unload() runs on every exit path.
             hasAllocatedModelResources = true
-            defer {
-                isLoading = false
-                if activeLoadID == loadID { activeLoadID = nil }
-            }
             let configuration = ModelConfiguration(id: Self.modelID)
             let loadProgress = LoadProgressHandlers(
                 download: { [weak self] progress in
