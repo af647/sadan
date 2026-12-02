@@ -38,6 +38,11 @@ final class LocalModelEngine: ObservableObject {
 
     @Published private(set) var generationState: GenerationState = .idle
     @Published private(set) var modelLoadingStatus: String?
+    @Published private(set) var downloadProgress: Double = 0
+    @Published private(set) var isDownloadingModel = false
+
+    private var downloadProgressTask: Task<Void, Never>?
+    private static let estimatedModelDownloadBytes: Int64 = 2_400_000_000
 
     private var session: ChatSession?
     private var currentLifecycle: SessionLifecycle?
@@ -103,7 +108,9 @@ final class LocalModelEngine: ObservableObject {
             if modelContainer == nil {
                 modelLoadingStatus = "正在连接 Hugging Face，并准备首次下载模型文件（约 2.4 GB）…"
                 let configuration = ModelConfiguration(id: Self.modelID)
+                startDownloadProgressMonitoring()
                 modelContainer = try await #huggingFaceLoadModelContainer(configuration: configuration)
+                stopDownloadProgressMonitoring(completed: true)
             } else {
                 modelLoadingStatus = "正在准备本地模型…"
             }
@@ -155,6 +162,7 @@ final class LocalModelEngine: ObservableObject {
             }
             await releaseLifecycle(generationLifecycle, generationID: generationID)
         } catch {
+            stopDownloadProgressMonitoring(completed: false)
             modelLoadingStatus = nil
             if let lifecycle {
                 await releaseLifecycle(lifecycle, generationID: generationID)
@@ -163,6 +171,38 @@ final class LocalModelEngine: ObservableObject {
             turnsInSession = 0
             throw error
         }
+    }
+
+
+    private func startDownloadProgressMonitoring() {
+        downloadProgressTask?.cancel()
+        downloadProgress = 0
+        isDownloadingModel = true
+        downloadProgressTask = Task { [weak self] in
+            while !Task.isCancelled {
+                let cacheBytes = await Task.detached(priority: .utility) {
+                    huggingFaceModelCacheSize()
+                }.value
+
+                guard let self, !Task.isCancelled else { break }
+                let fraction = Double(cacheBytes) / Double(Self.estimatedModelDownloadBytes)
+                // Cache size is an estimate, not a transport-level byte counter.
+                self.downloadProgress = min(max(fraction, 0), 0.99)
+
+                do {
+                    try await Task.sleep(for: .milliseconds(500))
+                } catch {
+                    break
+                }
+            }
+        }
+    }
+
+    private func stopDownloadProgressMonitoring(completed: Bool) {
+        downloadProgressTask?.cancel()
+        downloadProgressTask = nil
+        isDownloadingModel = false
+        downloadProgress = completed ? 1 : 0
     }
 
     private func releaseLifecycle(_ lifecycle: SessionLifecycle, generationID: UUID) async {
@@ -177,4 +217,29 @@ final class LocalModelEngine: ObservableObject {
 enum LocalModelError: LocalizedError {
     case sessionUnavailable
     var errorDescription: String? { "本地模型会话尚未建立，请重试。" }
+}
+
+/// Reads the Hugging Face cache on a detached utility task so disk enumeration
+/// never blocks the main actor. The byte count is an approximate progress signal.
+private func huggingFaceModelCacheSize() -> Int64 {
+    let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
+        ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    let cacheDirectory = caches
+        .appendingPathComponent("huggingface", isDirectory: true)
+        .appendingPathComponent("hub", isDirectory: true)
+
+    guard let enumerator = FileManager.default.enumerator(
+        at: cacheDirectory,
+        includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+        options: [.skipsHiddenFiles, .skipsPackageDescendants]
+    ) else { return 0 }
+
+    var totalBytes: Int64 = 0
+    for case let fileURL as URL in enumerator {
+        guard let values = try? fileURL.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true,
+              let fileSize = values.fileSize else { continue }
+        totalBytes += Int64(fileSize)
+    }
+    return totalBytes
 }
