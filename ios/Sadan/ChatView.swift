@@ -517,25 +517,6 @@ private struct ChatComposerView: View {
         !store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil
     }
 
-    private static func recognizeText(in image: UIImage) async -> String {
-        guard let cgImage = image.cgImage else { return "" }
-        return await Task.detached(priority: .userInitiated) {
-            let request = VNRecognizeTextRequest()
-            request.recognitionLevel = .accurate
-            request.usesLanguageCorrection = true
-            request.recognitionLanguages = ["zh-Hans", "en-US"]
-            do {
-                try VNImageRequestHandler(cgImage: cgImage).perform([request])
-                return (request.results ?? [])
-                    .compactMap { $0.topCandidates(1).first?.string }
-                    .joined(separator: "\n")
-                    .trimmingCharacters(in: .whitespacesAndNewlines)
-            } catch {
-                return ""
-            }
-        }.value
-    }
-
     private func importTextDocument(_ result: Result<[URL], Error>) {
         do {
             guard let url = try result.get().first else { return }
