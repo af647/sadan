@@ -115,8 +115,9 @@ private struct ChatHeaderView: View {
         .frame(height: 54)
         .background {
             Rectangle()
-                .fill(Color(red: 0.105, green: 0.075, blue: 0.16))
-                .overlay(Color(red: 0.34, green: 0.22, blue: 0.52).opacity(0.18))
+                .fill(Color(red: 0.075, green: 0.055, blue: 0.12))
+                .overlay(Color(red: 0.34, green: 0.22, blue: 0.52).opacity(0.12))
+                .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
@@ -407,8 +408,9 @@ private struct ChatComposerView: View {
         .padding(.bottom, 10)
         .background {
             Rectangle()
-                .fill(Color(red: 0.085, green: 0.06, blue: 0.13))
-                .overlay(Color(red: 0.30, green: 0.20, blue: 0.44).opacity(0.20))
+                .fill(Color(red: 0.075, green: 0.055, blue: 0.12))
+                .overlay(Color(red: 0.30, green: 0.20, blue: 0.44).opacity(0.14))
+                .ignoresSafeArea(edges: .bottom)
         }
         .overlay(alignment: .top) {
             Rectangle()
