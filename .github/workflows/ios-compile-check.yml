@@ -1,5 +1,10 @@
 name: Sadan iOS compile check
 
+# Keep only the newest compile check for a branch; older queued builds are obsolete.
+concurrency:
+  group: sadan-ios-compile-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main, "feature/**"]
