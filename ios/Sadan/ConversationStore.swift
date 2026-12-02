@@ -405,6 +405,7 @@ final class ConversationStore: ObservableObject {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sadan-Backup.json")
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
+            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.storageFileTooLarge }
             _ = try Self.decodeAndValidateArchive(from: data)
             try data.write(to: url, options: .atomic)
             return url
@@ -473,12 +474,15 @@ final class ConversationStore: ObservableObject {
         }
 
         var totalCharacters = 0
+        var totalUTF8Bytes = 0
         for message in archive.messages {
             guard message.content.count <= ArchiveLimits.maximumRecordCharacters else {
                 throw ArchiveError.recordTooLarge
             }
             totalCharacters += message.content.count
-            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters else {
+            totalUTF8Bytes += message.content.utf8.count
+            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters,
+                  totalUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
                 throw ArchiveError.archiveTooLarge
             }
         }
@@ -490,7 +494,9 @@ final class ConversationStore: ObservableObject {
                 throw ArchiveError.invalidMemory
             }
             totalCharacters += value.count
-            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters else {
+            totalUTF8Bytes += value.utf8.count
+            guard totalCharacters <= ArchiveLimits.maximumTotalCharacters,
+                  totalUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
                 throw ArchiveError.archiveTooLarge
             }
         }
@@ -517,7 +523,7 @@ final class ConversationStore: ObservableObject {
         persistenceTask = nil
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
-            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.fileTooLarge }
+            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.storageFileTooLarge }
             try data.write(to: fileURL, options: .atomic)
             // Re-apply protection after atomic replacement: the new inode must
             // retain the same at-rest protection as the previous archive.
@@ -552,6 +558,7 @@ private enum ArchiveLimits {
 
 private enum ArchiveError: LocalizedError {
     case fileTooLarge
+    case storageFileTooLarge
     case tooManyRecords
     case duplicateIdentifiers
     case recordTooLarge
@@ -561,6 +568,7 @@ private enum ArchiveError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .fileTooLarge: return "备份文件超过 32 MB，未导入。"
+        case .storageFileTooLarge: return "本机记录文件超过 32 MB，未保存或导出。"
         case .tooManyRecords: return "备份中的消息或记忆数量超出限制，未导入。"
         case .duplicateIdentifiers: return "备份包含重复记录标识，文件可能已损坏，未导入。"
         case .recordTooLarge: return "备份中存在过长的消息，未导入。"
