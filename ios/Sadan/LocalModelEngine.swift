@@ -37,6 +37,7 @@ final class LocalModelEngine: ObservableObject {
     static let modelID = "iktino/Qwen3.5-4B-MLX-4bit-text"
 
     @Published private(set) var generationState: GenerationState = .idle
+    @Published private(set) var modelLoadingStatus: String?
 
     private var session: ChatSession?
     private var currentLifecycle: SessionLifecycle?
@@ -100,12 +101,17 @@ final class LocalModelEngine: ObservableObject {
             if stopRequestedGenerationID == generationID { return }
 
             if modelContainer == nil {
+                modelLoadingStatus = "正在连接 Hugging Face，并准备首次下载模型文件（约 2.4 GB）…"
                 let configuration = ModelConfiguration(id: Self.modelID)
                 modelContainer = try await #huggingFaceLoadModelContainer(configuration: configuration)
+            } else {
+                modelLoadingStatus = "正在准备本地模型…"
             }
 
-            if stopRequestedGenerationID == generationID { return }
-            onModelReady()
+            if stopRequestedGenerationID == generationID {
+                modelLoadingStatus = nil
+                return
+            }
 
             if session == nil, let modelContainer {
                 let transcript = history.map { message -> Chat.Message in
@@ -124,6 +130,8 @@ final class LocalModelEngine: ObservableObject {
             }
 
             guard let session else { throw LocalModelError.sessionUnavailable }
+            modelLoadingStatus = nil
+            onModelReady()
 
             let generationLifecycle = SessionLifecycle(session: session)
             lifecycle = generationLifecycle
@@ -147,6 +155,7 @@ final class LocalModelEngine: ObservableObject {
             }
             await releaseLifecycle(generationLifecycle, generationID: generationID)
         } catch {
+            modelLoadingStatus = nil
             if let lifecycle {
                 await releaseLifecycle(lifecycle, generationID: generationID)
             }

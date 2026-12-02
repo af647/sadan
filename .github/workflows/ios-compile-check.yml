@@ -54,6 +54,9 @@ jobs:
           sudo bash /tmp/xcodegen/XcodeGen/install.sh /usr/local
           xcodegen --version
 
+      - name: Render App Store icon
+        run: swift ios/scripts/render-app-icon.swift
+
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
 

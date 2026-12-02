@@ -37,6 +37,7 @@ final class ConversationStore: ObservableObject {
     private var persistenceFailurePending = false
 
     var generationState: GenerationState { engine.generationState }
+    var modelLoadingStatus: String? { engine.modelLoadingStatus }
     var isGenerating: Bool { engine.generationState != .idle }
 
     private let fileURL: URL = {
