@@ -42,26 +42,19 @@ final class ConversationStore: ObservableObject {
     var isDownloadingModel: Bool { engine.isDownloadingModel }
     var isGenerating: Bool { engine.generationState != .idle }
 
-    private let fileURL: URL = {
-        var root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        // Keep private conversation data out of automatic iCloud device backups.
-        var protection = URLResourceValues()
-        protection.isExcludedFromBackup = true
-        try? root.setResourceValues(protection)
-        return root.appendingPathComponent("sadan-conversation.json")
-    }()
+    // Resolve the destination only; do not touch the filesystem during startup.
+    private let fileURL = FileManager.default.urls(
+        for: .applicationSupportDirectory,
+        in: .userDomainMask
+    )[0].appendingPathComponent("sadan-conversation.json")
 
     init() {
         engineObservation = engine.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
-        let needsMigration = load()
+        // Crash-isolation mode: skip archive reads, proactive greeting insertion,
+        // and all startup persistence until launch stability is confirmed.
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
-        let insertedGreeting = insertProactiveGreetingIfNeeded()
-        if needsMigration || insertedGreeting {
-            queuePersistence()
-        }
     }
 
     private func insertProactiveGreetingIfNeeded() -> Bool {
@@ -143,7 +136,6 @@ final class ConversationStore: ObservableObject {
         let generationID = UUID()
         currentGenerationID = generationID
         engine.beginGeneration(for: generationID)
-        startPersistenceTimer(for: generationID)
         let archiveCharactersAtStart = totalStoredCharacters
         let archiveBytesAtStart = totalStoredUTF8Bytes
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
