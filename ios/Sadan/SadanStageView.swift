@@ -63,8 +63,8 @@ struct SadanStageView: UIViewRepresentable {
         mouth.scale = mouthScale
         if isSpeaking {
             if mouth.action(forKey: "speech-motion") == nil {
-                let open = SCNAction.scale(to: 1.0, duration: 0.10)
-                let close = SCNAction.scale(to: 0.55, duration: 0.13)
+                let open = SCNAction.scaleY(to: mouthScale.y * 1.28, duration: 0.10)
+                let close = SCNAction.scaleY(to: mouthScale.y, duration: 0.13)
                 mouth.runAction(.repeatForever(.sequence([open, close])), forKey: "speech-motion")
             }
         } else {
