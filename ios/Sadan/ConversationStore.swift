@@ -177,7 +177,7 @@ final class ConversationStore: ObservableObject {
         value
             .folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive],
                      locale: Locale(identifier: "zh-Hans"))
-            .split(whereSeparator: \\.isWhitespace)
+            .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
     }
 
