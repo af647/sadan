@@ -47,6 +47,10 @@ final class ConversationStore: ObservableObject {
     func send() {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !isGenerating else { return }
+        guard value.count <= ArchiveLimits.maximumInputCharacters else {
+            notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
+            return
+        }
 
         if let memoryReply = handleMemoryCommand(value) {
             messages.append(ChatMessage(role: .user, content: value))
@@ -285,6 +289,11 @@ final class ConversationStore: ObservableObject {
         do {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            if let fileSize = attributes[.size] as? NSNumber,
+               fileSize.intValue > ArchiveLimits.maximumBytes {
+                throw ArchiveError.fileTooLarge
+            }
             let data = try Data(contentsOf: url, options: .mappedIfSafe)
             let archive = try Self.decodeAndValidateArchive(from: data)
             messages = archive.messages
@@ -365,11 +374,21 @@ final class ConversationStore: ObservableObject {
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
             try data.write(to: fileURL, options: .atomic)
+            // Re-apply protection after atomic replacement: the new inode must
+            // retain the same at-rest protection as the previous archive.
+            try FileManager.default.setAttributes(
+                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                ofItemAtPath: fileURL.path
+            )
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try fileURL.setResourceValues(values)
         } catch { notice = "保存失败：\(error.localizedDescription)" }
     }
 }
 
 private enum ArchiveLimits {
+    static let maximumInputCharacters = 8_000
     static let maximumBytes = 32 * 1_024 * 1_024
     static let maximumMessages = 20_000
     static let maximumMemories = 500
