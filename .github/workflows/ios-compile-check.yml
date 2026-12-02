@@ -19,10 +19,18 @@ permissions:
 
 jobs:
   compile-ios-simulator:
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
+
+      - name: Diagnose runner image
+        run: |
+          set -euxo pipefail
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
 
       - name: Select Xcode
         uses: maxim-lobanov/setup-xcode@v1
