@@ -1,5 +1,6 @@
 name: Sadan iOS compile check
 
+# Build trigger refreshed after the user resumed compilation.
 # Automatically build on pushes to the native iOS development branch; manual dispatch remains available.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
