@@ -298,8 +298,11 @@ final class ConversationStore: ObservableObject {
             messages = archive.messages
             memories = archive.memories
             engine.resetSession()
-            persist()
-            notice = "备份已导入。"
+            if persist() {
+                notice = "备份已导入。"
+            } else {
+                notice = "备份内容已载入，但保存到本机失败；重启后可能丢失。"
+            }
         } catch { notice = "导入失败：\(error.localizedDescription)" }
     }
 
@@ -367,7 +370,8 @@ final class ConversationStore: ObservableObject {
         persist()
     }
 
-    private func persist() {
+    @discardableResult
+    private func persist() -> Bool {
         persistenceTask?.cancel()
         persistenceTask = nil
         do {
@@ -383,7 +387,11 @@ final class ConversationStore: ObservableObject {
             values.isExcludedFromBackup = true
             var protectedURL = fileURL
             try protectedURL.setResourceValues(values)
-        } catch { notice = "保存失败：\(error.localizedDescription)" }
+            return true
+        } catch {
+            notice = "保存失败：\(error.localizedDescription)"
+            return false
+        }
     }
 }
 
