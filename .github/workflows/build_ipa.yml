@@ -1,0 +1,115 @@
+name: Build Sadan IPA
+
+# Build trigger refreshed after the user resumed compilation.
+# CI request: compile current native iOS branch.
+# Automatically build on pushes to the native iOS development branch; manual dispatch remains available.
+concurrency:
+  group: sadan-ios-compile-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches:
+      - "feature/native-ios-app"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile-ios-device:
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Diagnose runner image
+        run: |
+          set -euxo pipefail
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.6"
+
+      - name: Disable broken SwiftSyntax macro prebuilts
+        run: defaults write com.apple.dt.Xcode IDEPackageEnablePrebuilts -bool NO
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install pinned XcodeGen
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o /tmp/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          mkdir -p /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          test -x /tmp/xcodegen/XcodeGen/bin/xcodegen
+          test -d /tmp/xcodegen/XcodeGen/share/xcodegen/SettingPresets
+          sudo bash /tmp/xcodegen/XcodeGen/install.sh /usr/local
+          xcodegen --version
+
+      - name: Render App Store icon
+        run: swift ios/scripts/render-app-icon.swift
+
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Restore committed Swift package lockfile
+        run: |
+          set -euo pipefail
+          LOCKFILE="ios/Sadan.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          mkdir -p "$(dirname "$LOCKFILE")"
+          test -s ios/Package.resolved
+          cp ios/Package.resolved "$LOCKFILE"
+
+      - name: Resolve only the pinned Swift packages
+        run: |
+          set -o pipefail
+          xcodebuild -resolvePackageDependencies \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution
+
+      - name: Compile for iOS device arm64 (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DeviceDerivedData/Build/Products/Debug-iphoneos/Sadan.app"
+          test -d "$APP_PATH"
+          rm -rf Payload Sadan.ipa
+          mkdir -p Payload
+          ditto "$APP_PATH" "Payload/Sadan.app"
+          /usr/bin/zip -qry Sadan.ipa Payload
+          test -s Sadan.ipa
+          ls -lh Sadan.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sadan-Unsigned-IPA
+          path: Sadan.ipa
+          if-no-files-found: error
+          compression-level: 0
