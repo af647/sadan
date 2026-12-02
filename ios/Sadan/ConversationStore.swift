@@ -17,6 +17,7 @@ struct SadanMemory: Identifiable, Codable {
 struct LocalArchive: Codable {
     var messages: [ChatMessage]
     var memories: [SadanMemory]
+    var version: UInt64? = nil
 }
 
 @MainActor
@@ -27,9 +28,12 @@ final class ConversationStore: ObservableObject {
     @Published var notice = "对话只保存在这台设备上。"
     private let engine = LocalModelEngine()
     private var engineObservation: AnyCancellable?
-    private var persistenceTask: Task<Void, Never>?
     private var generationTask: Task<Void, Never>?
+    private var persistenceTimerTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
+    private var persistenceVersion: UInt64 = 0
+    private var writer: PersistenceWriter?
+    private var persistenceFailurePending = false
 
     var generationState: GenerationState { engine.generationState }
     var isGenerating: Bool { engine.generationState != .idle }
@@ -48,7 +52,9 @@ final class ConversationStore: ObservableObject {
         engineObservation = engine.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
-        load()
+        let needsMigration = load()
+        writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
+        if needsMigration { queuePersistence() }
     }
 
     func send() {
@@ -78,7 +84,7 @@ final class ConversationStore: ObservableObject {
             messages.append(ChatMessage(role: .user, content: value))
             messages.append(ChatMessage(role: .assistant, content: memoryReply))
             draft = ""
-            persist()
+            queuePersistence()
             return
         }
 
@@ -90,10 +96,11 @@ final class ConversationStore: ObservableObject {
         let generationID = UUID()
         currentGenerationID = generationID
         engine.beginGeneration(for: generationID)
+        startPersistenceTimer(for: generationID)
         let archiveCharactersAtStart = totalStoredCharacters
         let archiveBytesAtStart = totalStoredUTF8Bytes
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
-        persist()
+        queuePersistence()
 
         let recentMessages = messages
             .filter { $0.id != replyID && $0.id != userMessage.id && !$0.content.isEmpty }
@@ -233,8 +240,10 @@ final class ConversationStore: ObservableObject {
         guard currentGenerationID == generationID else { return }
         currentGenerationID = nil
         generationTask = nil
+        persistenceTimerTask?.cancel()
+        persistenceTimerTask = nil
         engine.finishGeneration(for: generationID)
-        persist()
+        queuePersistence()
     }
 
     private func requestStopForStorageLimit(_ generationID: UUID) {
@@ -292,14 +301,8 @@ final class ConversationStore: ObservableObject {
         }
         let memory = SadanMemory(content: value)
         memories.append(memory)
-        guard persist() else {
-            let failureNotice = notice
-            memories.removeAll { $0.id == memory.id }
-            _ = persist()
-            notice = failureNotice
-            return notice
-        }
-        notice = "已保存到本机记忆。"
+        queuePersistence()
+        notice = "记忆已添加，正在保存到本机。"
         return notice
     }
 
@@ -393,14 +396,8 @@ final class ConversationStore: ObservableObject {
             }
             memories[index].content = replacement
             memories[index].createdAt = Date()
-            guard persist() else {
-                let failureNotice = notice
-                memories[index] = previousMemory
-                _ = persist()
-                notice = failureNotice
-                return notice
-            }
-            return "已更新这条本机记忆。"
+            queuePersistence()
+            return "记忆已更新，正在保存到本机。"
         }
 
         let prefixes = ["忘记：", "忘记:", "删除记忆：", "删除记忆:"]
@@ -429,14 +426,8 @@ final class ConversationStore: ObservableObject {
             return "记忆状态已变化，请重新尝试。"
         }
         memories.remove(at: index)
-        guard persist() else {
-            let failureNotice = notice
-            memories.insert(match, at: min(index, memories.count))
-            _ = persist()
-            notice = failureNotice
-            return notice
-        }
-        return "已经从本机记忆中删除这条内容。"
+        queuePersistence()
+        return "记忆已从界面删除，正在保存到本机。"
     }
 
     func deleteMemory(id: UUID) {
@@ -445,20 +436,14 @@ final class ConversationStore: ObservableObject {
             return
         }
         guard let index = memories.firstIndex(where: { $0.id == id }) else { return }
-        let removedMemory = memories.remove(at: index)
-        guard persist() else {
-            let failureNotice = notice
-            memories.insert(removedMemory, at: min(index, memories.count))
-            _ = persist()
-            notice = failureNotice
-            return
-        }
+        memories.remove(at: index)
+        queuePersistence()
     }
 
     func exportArchive() -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sadan-Backup.json")
         do {
-            let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
+            let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories, version: persistenceVersion))
             guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.storageFileTooLarge }
             _ = try Self.decodeAndValidateArchive(from: data)
             try data.write(to: url, options: .atomic)
@@ -487,46 +472,69 @@ final class ConversationStore: ObservableObject {
             messages = archive.messages
             memories = archive.memories
             engine.resetSession()
-            if persist() {
-                notice = "备份已导入。"
-            } else {
-                notice = "备份内容已载入，但保存到本机失败；重启后可能丢失。"
-            }
+            persistenceVersion = max(persistenceVersion, archive.version ?? 1)
+            queuePersistence()
+            notice = "备份已载入，正在保存到本机。"
         } catch { notice = "导入失败：\(error.localizedDescription)" }
     }
 
-    private func load() {
-        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+    /// Returns true when a legacy LocalArchive was loaded and should be migrated.
+    private func load() -> Bool {
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return false }
         do {
             let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.fileTooLarge }
+            if let snapshot = try? JSONDecoder.sadan.decode(PersistenceSnapshot.self, from: data) {
+                let archive = try Self.archive(from: snapshot)
+                try Self.validateArchive(archive)
+                messages = archive.messages
+                memories = archive.memories
+                persistenceVersion = max(snapshot.version, 1)
+                return false
+            }
             let archive = try Self.decodeAndValidateArchive(from: data)
             messages = archive.messages
             memories = archive.memories
+            persistenceVersion = max(archive.version ?? 1, 1)
+            return true
         } catch {
-            // Keep the original file untouched so the user can recover it
-            // manually instead of silently presenting an empty conversation.
+            persistenceVersion = 0
             notice = "本机历史记录无法读取，原文件未删除。可以尝试导入此前导出的备份。"
+            return false
         }
     }
 
-    private static func decodeAndValidateArchive(from data: Data) throws -> LocalArchive {
-        guard data.count <= ArchiveLimits.maximumBytes else {
-            throw ArchiveError.fileTooLarge
+    private static func archive(from snapshot: PersistenceSnapshot) throws -> LocalArchive {
+        let messages = try snapshot.messages.map { item -> ChatMessage in
+            guard let role = ChatMessage.Role(rawValue: item.role) else {
+                throw ArchiveError.invalidRole
+            }
+            return ChatMessage(id: item.id, role: role, content: item.content)
         }
+        let memories = snapshot.memories.map {
+            SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt)
+        }
+        return LocalArchive(messages: messages, memories: memories, version: snapshot.version)
+    }
 
+    private static func decodeAndValidateArchive(from data: Data) throws -> LocalArchive {
+        guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.fileTooLarge }
         let archive = try JSONDecoder.sadan.decode(LocalArchive.self, from: data)
+        try validateArchive(archive)
+        return archive
+    }
+
+    private static func validateArchive(_ archive: LocalArchive) throws {
         guard archive.messages.count <= ArchiveLimits.maximumMessages,
               archive.memories.count <= ArchiveLimits.maximumMemories else {
             throw ArchiveError.tooManyRecords
         }
-
-        let messageIDs = archive.messages.map(\.id)
-        let memoryIDs = archive.memories.map(\.id)
+        let messageIDs = archive.messages.map(\\.id)
+        let memoryIDs = archive.memories.map(\\.id)
         guard Set(messageIDs).count == messageIDs.count,
               Set(memoryIDs).count == memoryIDs.count else {
             throw ArchiveError.duplicateIdentifiers
         }
-
         var totalCharacters = 0
         var totalUTF8Bytes = 0
         for message in archive.messages {
@@ -540,11 +548,9 @@ final class ConversationStore: ObservableObject {
                 throw ArchiveError.archiveTooLarge
             }
         }
-
         for memory in archive.memories {
             let value = memory.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !value.isEmpty,
-                  value.count <= ArchiveLimits.maximumMemoryCharacters else {
+            guard !value.isEmpty, value.count <= ArchiveLimits.maximumMemoryCharacters else {
                 throw ArchiveError.invalidMemory
             }
             totalCharacters += value.count
@@ -554,46 +560,74 @@ final class ConversationStore: ObservableObject {
                 throw ArchiveError.archiveTooLarge
             }
         }
-        return archive
     }
 
+    private func makePersistenceSnapshot() -> PersistenceSnapshot {
+        if persistenceVersion < UInt64.max { persistenceVersion += 1 }
+        return PersistenceSnapshot(
+            version: persistenceVersion,
+            messages: messages.map { MessageDTO(id: $0.id, role: $0.role.rawValue, content: $0.content) },
+            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt) }
+        )
+    }
+
+    private func queuePersistence() {
+        guard let writer else { return }
+        let snapshot = makePersistenceSnapshot()
+        writer.offerSnapshot(snapshot)
+        Task { [weak self, writer] in
+            let result = await writer.flush(snapshot)
+            self?.handlePersistenceResult(result)
+        }
+    }
+
+    private func offerLatestSnapshotForStreaming() {
+        guard let writer else { return }
+        writer.offerSnapshot(makePersistenceSnapshot())
+    }
+
+    private func startPersistenceTimer(for generationID: UUID) {
+        persistenceTimerTask?.cancel()
+        persistenceTimerTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self,
+                      self.currentGenerationID == generationID else { break }
+                self.offerLatestSnapshotForStreaming()
+                self.writer?.persistPendingIfIdle()
+            }
+        }
+    }
+
+    private func handlePersistenceResult(_ result: PersistenceFlushResult) {
+        switch result {
+        case .saved:
+            persistenceFailurePending = false
+        case .failed:
+            persistenceFailurePending = true
+            notice = "保存失败，数据可能未落盘。请保持应用打开并稍后重试。"
+        case .noSnapshot:
+            break
+        }
+    }
+
+    func presentPersistenceFailureIfNeeded() {
+        guard persistenceFailurePending else { return }
+        notice = "上次保存失败，部分数据可能未落盘；当前内容仍保留在界面中。"
+    }
+
+    func flushPendingPersistence() async -> PersistenceFlushResult {
+        guard let writer else { return .noSnapshot }
+        let snapshot = makePersistenceSnapshot()
+        let result = await writer.flush(snapshot, timeout: .seconds(3))
+        handlePersistenceResult(result)
+        return result
+    }
+
+    /// Streaming chunks publish immutable snapshots; the 2-second timer
+    /// controls when pending disk I/O starts.
     private func schedulePersistence() {
-        persistenceTask?.cancel()
-        persistenceTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 600_000_000)
-            guard !Task.isCancelled, let self else { return }
-            self.persist()
-        }
-    }
-
-    /// Flush debounced token updates when the app is leaving the foreground.
-    func flushPendingPersistence() {
-        persist()
-    }
-
-    @discardableResult
-    private func persist() -> Bool {
-        persistenceTask?.cancel()
-        persistenceTask = nil
-        do {
-            let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
-            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.storageFileTooLarge }
-            try data.write(to: fileURL, options: .atomic)
-            // Re-apply protection after atomic replacement: the new inode must
-            // retain the same at-rest protection as the previous archive.
-            try FileManager.default.setAttributes(
-                [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
-                ofItemAtPath: fileURL.path
-            )
-            var values = URLResourceValues()
-            values.isExcludedFromBackup = true
-            var protectedURL = fileURL
-            try protectedURL.setResourceValues(values)
-            return true
-        } catch {
-            notice = "保存失败：\(error.localizedDescription)"
-            return false
-        }
+        offerLatestSnapshotForStreaming()
     }
 }
 
@@ -618,6 +652,7 @@ private enum ArchiveError: LocalizedError {
     case recordTooLarge
     case archiveTooLarge
     case invalidMemory
+    case invalidRole
 
     var errorDescription: String? {
         switch self {
@@ -628,6 +663,7 @@ private enum ArchiveError: LocalizedError {
         case .recordTooLarge: return "备份中存在过长的消息，未导入。"
         case .archiveTooLarge: return "备份内容总量超出安全限制，未导入。"
         case .invalidMemory: return "备份中存在空白或过长的记忆，未导入。"
+        case .invalidRole: return "本机快照包含未知消息角色，未加载。"
         }
     }
 }
