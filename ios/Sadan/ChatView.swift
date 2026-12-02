@@ -9,33 +9,29 @@ struct ChatView: View {
     @State private var shareURL: URL?
     @State private var memoryDraft = ""
 
-    private var stageMood: SadanMood {
-        guard let reply = store.messages.last(where: { $0.role == .assistant })?.content else { return .neutral }
-        return SadanMood.infer(from: reply)
-    }
-
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                SadanStageView(mood: stageMood, isSpeaking: store.isGenerating)
-                    .frame(height: 350)
-                    .overlay(alignment: .bottomLeading) {
-                        Text("拖动旋转 · 双指缩放 · 轻触互动")
-                            .font(.caption2)
-                            .foregroundStyle(.white.opacity(0.72))
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 7)
-                            .background(.black.opacity(0.28), in: Capsule())
-                            .padding(12)
-                    }
                 if store.messages.isEmpty {
-                    VStack(spacing: 8) {
-                        Text("我在。").font(.title3.weight(.semibold))
-                        Text("Sadan 的本地 AI · 触摸她，或和她说话")
-                            .font(.caption)
+                    Spacer(minLength: 28)
+                    VStack(spacing: 12) {
+                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 34, weight: .light))
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [Color.purple.opacity(0.95), Color(red: 0.55, green: 0.36, blue: 0.95)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                        Text("我在。")
+                            .font(.title2.weight(.semibold))
+                        Text("这里是只属于我们的对话空间。")
+                            .font(.subheadline)
                             .foregroundStyle(.secondary)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(maxWidth: .infinity)
+                    Spacer(minLength: 28)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {
@@ -52,9 +48,9 @@ struct ChatView: View {
                                     .id(message.id)
                                 }
                                 if store.isGenerating {
-                                    HStack {
+                                    HStack(spacing: 8) {
                                         ProgressView().tint(.purple)
-                                        Text("Sadan 正在想……")
+                                        Text("正在组织语言……")
                                             .font(.caption)
                                             .foregroundStyle(.secondary)
                                         Spacer()
@@ -102,6 +98,18 @@ struct ChatView: View {
                 }
                 .padding()
             }
+            .background {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.035, green: 0.025, blue: 0.065),
+                        Color(uiColor: .systemBackground),
+                        Color(red: 0.045, green: 0.025, blue: 0.075)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
+            }
             .navigationTitle("Sadan")
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -145,7 +153,7 @@ struct ChatView: View {
                 } footer: {
                     Text("记忆只保存在本机。也可以在聊天中使用“记住：内容”保存、“更新记忆：旧内容 => 新内容”修改，或“忘记：内容”删除。")
                 }
-                Section("已保存的记忆（\(store.memories.count)/500）") {
+                Section("已保存的记忆（\\(store.memories.count)/500）") {
                     if store.memories.isEmpty {
                         Text("还没有保存记忆。你明确告诉 Sadan 要记住的内容，会出现在这里。")
                             .foregroundStyle(.secondary)
