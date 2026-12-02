@@ -11,8 +11,28 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(uiColor: .systemBackground)
-                    .ignoresSafeArea()
+                Color.black.ignoresSafeArea()
+
+                GeometryReader { geometry in
+                    Image("SadanBackground")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geometry.size.width, height: geometry.size.height)
+                        .clipped()
+                        .overlay {
+                            LinearGradient(
+                                stops: [
+                                    .init(color: .black.opacity(0.30), location: 0),
+                                    .init(color: .clear, location: 0.34),
+                                    .init(color: .black.opacity(0.10), location: 0.68),
+                                    .init(color: .black.opacity(0.38), location: 1)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        }
+                }
+                .ignoresSafeArea()
 
                 VStack(spacing: 0) {
                     ConversationMessagesView()
@@ -33,6 +53,8 @@ struct ChatView: View {
             }
             .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
             .toolbarBackground(.visible, for: .navigationBar)
+            .toolbarColorScheme(.dark, for: .navigationBar)
+            .preferredColorScheme(.dark)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ChatComposerView()
             }
@@ -130,10 +152,10 @@ private struct EmptyConversationView: View {
             Spacer()
             Text("我在。")
                 .font(.title2.weight(.medium))
-                .foregroundStyle(.primary)
+                .foregroundStyle(.white)
             Text("想说什么，就告诉我。")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.78))
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -173,15 +195,19 @@ private struct ModelLoadingCard: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text("正在准备 Sadan")
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(.white)
                 Text(status)
                     .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.white.opacity(0.78))
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
         .padding(14)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .stroke(Color.white.opacity(0.16), lineWidth: 0.7)
+        }
         .frame(maxWidth: 300, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
@@ -206,13 +232,16 @@ private struct MessageBubbleView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
-        .foregroundStyle(isUser ? Color.white : Color.primary)
+        .foregroundStyle(.white)
         .background {
-            bubbleShape.fill(
-                isUser
-                    ? Color.blue
-                    : Color(uiColor: .secondarySystemBackground)
-            )
+            if isUser {
+                bubbleShape.fill(Color.blue.opacity(0.88))
+            } else {
+                bubbleShape.fill(.ultraThinMaterial)
+                    .overlay {
+                        bubbleShape.stroke(Color.white.opacity(0.14), lineWidth: 0.7)
+                    }
+            }
         }
         .frame(maxWidth: 310, alignment: isUser ? .trailing : .leading)
     }
@@ -231,7 +260,7 @@ private struct ChatNoticeView: View {
     var body: some View {
         Text(store.notice)
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.white.opacity(0.76))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 18)
             .padding(.top, 4)
@@ -253,10 +282,11 @@ private struct ChatComposerView: View {
                 .tint(.accentColor)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
-                .background(
-                    Color(uiColor: .secondarySystemBackground),
-                    in: Capsule()
-                )
+                .background(.regularMaterial, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
+                }
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
