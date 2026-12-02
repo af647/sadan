@@ -12,6 +12,7 @@ final class LocalVisionEngine {
 
     private var modelContainer: ModelContainer?
     private(set) var isLoading = false
+    var onStatusChange: ((String) -> Void)?
 
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
@@ -35,6 +36,7 @@ final class LocalVisionEngine {
             container = modelContainer
         } else {
             isLoading = true
+            onStatusChange?("正在下载并加载本地视觉模型，首次使用需要下载模型文件……")
             defer { isLoading = false }
             let configuration = ModelConfiguration(id: Self.modelID)
             let loaded = try await VLMModelFactory.shared.loadContainer(
@@ -46,6 +48,7 @@ final class LocalVisionEngine {
             container = loaded
         }
 
+        onStatusChange?("视觉模型已就绪，正在本机分析图片……")
         try Task.checkCancellation()
         let input = UserInput(
             prompt: safePrompt,
