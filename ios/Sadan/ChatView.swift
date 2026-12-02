@@ -214,7 +214,11 @@ private struct MessageRowView: View {
         HStack(alignment: .bottom) {
             if message.role == .assistant {
                 if showsCursor && message.content.isEmpty {
-                    ModelLoadingCard(status: store.modelLoadingStatus ?? "正在准备本地模型…")
+                    ModelLoadingCard(
+                        status: store.modelLoadingStatus ?? "正在准备本地模型…",
+                        progress: store.downloadProgress,
+                        isDownloading: store.isDownloadingModel
+                    )
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MessageBubbleView(message: message, showsCursor: showsCursor)
@@ -230,19 +234,45 @@ private struct MessageRowView: View {
 
 private struct ModelLoadingCard: View {
     let status: String
+    let progress: Double
+    let isDownloading: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.regular)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("正在准备 Sadan")
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.white)
-                Text(status)
-                    .font(.caption)
-                    .foregroundStyle(.white.opacity(0.78))
-                    .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 12) {
+            if isDownloading {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.title2)
+                    .foregroundStyle(Color.purple.opacity(0.95))
+            } else {
+                ProgressView()
+                    .controlSize(.regular)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                if isDownloading {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("正在下载本地大模型…")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(.white)
+                        Spacer(minLength: 8)
+                        Text("\\(Int((progress * 100).rounded()))%")
+                            .font(.subheadline.monospacedDigit().weight(.semibold))
+                            .foregroundStyle(.white)
+                    }
+                    ProgressView(value: progress)
+                        .progressViewStyle(.linear)
+                        .tint(Color(red: 0.66, green: 0.42, blue: 1.0))
+                    Text("约 2.4 GB，首次需联网下载，请保持 Wi-Fi 畅通")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.68))
+                } else {
+                    Text("正在准备 Sadan")
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.white)
+                    Text(status)
+                        .font(.caption)
+                        .foregroundStyle(.white.opacity(0.78))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
         .padding(14)
