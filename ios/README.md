@@ -27,7 +27,7 @@ Conversation and memory data are stored in the app's Application Support directo
 
 ## Build
 
-The Xcode project is generated from `project.yml` using XcodeGen. GitHub Actions currently runs an unsigned iOS Simulator compile check only. It does not create an IPA; device packaging will be a separate final step after compilation and model validation.
+The Xcode project is generated from `project.yml` using XcodeGen. GitHub Actions includes a manual-only unsigned iOS device compile check and a separate manual-only unsigned IPA packaging workflow. Neither workflow runs automatically on commits or pull requests. The IPA workflow is not invoked during static audits.
 
 ## Device acceptance tests
 
