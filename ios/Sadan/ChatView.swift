@@ -153,7 +153,7 @@ struct ChatView: View {
                 } footer: {
                     Text("记忆只保存在本机。也可以在聊天中使用“记住：内容”保存、“更新记忆：旧内容 => 新内容”修改，或“忘记：内容”删除。")
                 }
-                Section("已保存的记忆（\\(store.memories.count)/500）") {
+                Section("已保存的记忆（\(store.memories.count)/500）") {
                     if store.memories.isEmpty {
                         Text("还没有保存记忆。你明确告诉 Sadan 要记住的内容，会出现在这里。")
                             .foregroundStyle(.secondary)
