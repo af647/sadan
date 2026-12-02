@@ -19,6 +19,11 @@ final class LocalVisionEngine {
     }
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
+        try Task.checkCancellation()
+        guard imageURL.isFileURL,
+              FileManager.default.fileExists(atPath: imageURL.path) else {
+            throw LocalVisionError.invalidImage
+        }
         let container: ModelContainer
         if let modelContainer {
             container = modelContainer
@@ -35,6 +40,7 @@ final class LocalVisionEngine {
             container = loaded
         }
 
+        try Task.checkCancellation()
         let input = UserInput(
             prompt: prompt,
             images: [.url(imageURL)],
@@ -52,10 +58,27 @@ final class LocalVisionEngine {
 
         var response = ""
         for await generation in stream {
+            try Task.checkCancellation()
             if case .chunk(let chunk) = generation {
                 response += chunk
             }
         }
-        return response.trimmingCharacters(in: .whitespacesAndNewlines)
+        let result = response.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty else { throw LocalVisionError.emptyResponse }
+        return result
+    }
+}
+
+enum LocalVisionError: LocalizedError {
+    case invalidImage
+    case emptyResponse
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidImage:
+            return "找不到图片文件，可能已被移除。请重新选择图片。"
+        case .emptyResponse:
+            return "视觉模型没有返回内容，请重试。"
+        }
     }
 }
