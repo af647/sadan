@@ -1,12 +1,9 @@
 name: Resolve and pin Sadan Swift packages
 
+# Manual only: dependency resolution invokes Xcode and may update the lockfile.
+# Do not run it as a side effect of source edits or pull requests.
 on:
-  pull_request:
-    branches: [main]
-    paths:
-      - "ios/project.yml"
-      - "ios/Sadan/**"
-      - ".github/workflows/resolve-swift-packages.yml"
+  workflow_dispatch:
 
 permissions:
   contents: write
