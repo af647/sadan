@@ -46,7 +46,11 @@ jobs:
           echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xcodegen.zip" | shasum -a 256 -c -
           mkdir -p /tmp/xcodegen
           unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
-          sudo install -m 0755 /tmp/xcodegen/xcodegen /usr/local/bin/xcodegen
+          # The official release archive contains XcodeGen/bin and XcodeGen/share,
+          # not a standalone binary at the archive root.
+          test -x /tmp/xcodegen/XcodeGen/bin/xcodegen
+          test -d /tmp/xcodegen/XcodeGen/share/xcodegen/SettingPresets
+          sudo bash /tmp/xcodegen/XcodeGen/install.sh /usr/local
           xcodegen --version
 
       - name: Generate Xcode project
