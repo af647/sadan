@@ -17,7 +17,7 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                SadanStageView(mood: stageMood)
+                SadanStageView(mood: stageMood, isSpeaking: store.isGenerating)
                     .frame(height: 350)
                     .overlay(alignment: .bottomLeading) {
                         Text("拖动旋转 · 双指缩放 · 轻触互动")
