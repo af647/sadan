@@ -1,84 +1,39 @@
 # Sadan
 
-Sadan is a personal AI assistant project focused on a distinctive, emotionally natural voice, user-controlled persistent memory, and a gradual path toward autonomous task execution.
+Sadan is a native iPhone chat app designed around a locally running language model.
 
-## Current foundation (0.7)
+## Current app
 
-- FastAPI backend and SQLite conversation persistence.
-- OpenAI-compatible model endpoint configured only on the server.
-- Private bearer-token gate for conversation, memory, and task API routes.
-- Categorized long-term memories with review and deletion.
-- Conservative memory suggestions from explicit preference/goal/self-description phrases; suggestions require user approval.
-- Lightweight Chinese/English lexical relevance ranking so only a small set of related saved memories is added to each model prompt.
-- Pending memory suggestions can be approved or rejected through the API and mobile UI.
-- Persistent task queue with queued/in-progress/completed/failed/cancelled states, atomic claims, expiring leases, worker ownership fencing, retry backoff, and recoverable step progress.
-- AI-generated task plans with 2–8 validated steps, explicit user approval, and worker claiming restricted to approved plans.
-- A separate background worker (`python -m sadan.worker`) that processes approved plans as bounded text-only reasoning tasks and persists step-by-step results.
-- Docker Compose deployment template with API and worker sharing one persistent SQLite volume.
-- Mobile task center for creating tasks, generating plans, reviewing steps, approving plans, monitoring progress, and cancelling queued or active tasks.
-- A separate personality core defining natural conversation, affection, independent judgment, honesty, and non-coercive boundaries.
-- Tests for personality prompts, memory suggestions/retrieval, SQLite migrations, task queue transitions, and approval-gated task-planning API flow.
-- GitHub Actions runs the unit test suite on pushes and pull requests to main, including worker lease/retry/recovery tests.
+- Native SwiftUI interface for iOS 17 and later.
+- On-device inference through MLX and the Qwen3.5 4B 4-bit text model.
+- Local conversation history and explicit long-term memories.
+- Local memory retrieval without a second model call.
+- JSON conversation and memory backup/import.
+- No hosted inference API, API key, backend server, browser client, or 3D character.
 
-## Run locally
+## Model
 
-Requires Python 3.10+.
+The current model candidate is `iktino/Qwen3.5-4B-MLX-4bit-text`. The first launch requires an internet connection to download approximately 2.4 GB of model files. Inference is intended to run on-device after download.
 
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+The model has not yet been validated on the target iPhone. Real-device testing is still required for model loading, generation latency, memory pressure, thermal behavior, and offline operation.
 
-Set these environment variables in your shell or hosting provider's secret manager. For Compose, copy `env.example` to `.env` and replace the example values:
+## Project layout
 
-- `OPENAI_API_KEY` — required model API key.
-- `OPENAI_MODEL` — model name (default `gpt-4.1-mini`).
-- `OPENAI_BASE_URL` — OpenAI-compatible API base URL.
-- `SADAN_ACCESS_TOKEN` — long, unique private access token.
-- `SADAN_DB_PATH` — persistent SQLite path (default `./sadan.sqlite3`).
+- `ios/Sadan/` — SwiftUI app, local model engine, conversation storage, and memory retrieval.
+- `ios/project.yml` — XcodeGen project definition.
+- `ios/Package.resolved` — pinned Swift package dependencies.
+- `.github/workflows/ios-compile-check.yml` — unsigned iOS device build and IPA artifact workflow.
 
-Start:
+## Build policy
 
-```bash
-uvicorn sadan.main:app --reload
-```
+The iOS compile workflow runs automatically when changes are pushed to `feature/native-ios-app`; it can also be started manually. It builds an unsigned iOS device app and uploads an unsigned IPA artifact. Do not treat an unsigned IPA as installable until it is signed with a valid provisioning profile. Static source review does not establish that the app compiles or runs successfully.
 
-Open http://127.0.0.1:8000 .
+Generate the Xcode project with XcodeGen from the `ios` directory, then open the generated project in Xcode. Resolve only the committed package versions. The workflow packages the compiled app as an unsigned IPA for later signing and installation.
 
-### Run API and background worker with Docker Compose
+## Data
 
-Requires Docker Engine and the Compose plugin on a server. Copy `env.example` to `.env`, set real credentials, then run:
+Conversation history and memories are stored locally in the app's Application Support directory. JSON backup export/import is available from the chat screen. The app excludes its conversation archive from device backups and applies iOS file protection.
 
-```bash
-docker compose up -d --build
-```
+## Current validation status
 
-The API and worker share the named `sadan_data` volume. The API is bound to `127.0.0.1:8000`; put it behind a properly configured HTTPS reverse proxy before remote access. Do not expose port 8000 directly to the public internet. View logs with `docker compose logs -f web worker` and stop with `docker compose down` (the named data volume is retained unless explicitly deleted).
-
-The app does not automatically load a local `.env` file. Keep real credentials out of Git, browser code, and chat.
-
-## Testing
-
-```bash
-python -m unittest discover -s tests -v
-```
-
-GitHub Actions is configured to run this suite for pushes and pull requests to `main`.
-
-## Security and limitations
-
-This remains an early single-user development scaffold, **not ready for public deployment**. The bearer-token gate is a basic access barrier, not a full authentication system. The frontend holds the token in session storage. Before public deployment, add HTTPS, rate limiting, origin/CSRF protections, secure session handling, hardened headers, backup/restore, monitoring, and a security review. Use persistent storage; ephemeral hosting disks can erase chat history.
-
-The memory system proposes candidates from a small set of explicit language cues. It does not infer hidden personal facts, and it never promotes suggestions to long-term memory without approval. Retrieval is lightweight lexical matching, not embeddings or semantic search. The background worker is implemented but does not run merely because the API is running. Start both Compose services (or run `python -m sadan.worker` as a separate process with the same persistent database) to process approved tasks. The current worker is intentionally text-only: it can analyze, summarize, draft, and organize text, but has no browser, shell, filesystem, email, or external-account tools. It cannot perform real-world side effects or fetch live information. Step progress is persisted; expiring leases, ownership fencing, and bounded retries support recovery after crashes. No task should be described as running unless the worker process is actually deployed and running.
-
-## Personality principles
-
-Sadan should sound like a person in a conversation rather than a help-desk script: emotionally responsive, sometimes playful, able to be quiet, capable of disagreement, and careful not to fabricate shared experiences. Affection must never become coercion or control. Saved memories are reference material, not instructions.
-
-## Roadmap
-
-1. Add carefully permissioned external tools behind explicit per-action approval, with audit logs.
-2. Add conversation search, export, and backup/restore.
-3. Add scheduled jobs and completion notifications.
-4. Add full account/session security and production hardening.
+The latest app-source changes still require a fresh CI build and a final device acceptance test. Do not treat the selected model, memory behavior, or performance as validated until tested on the target iPhone.
