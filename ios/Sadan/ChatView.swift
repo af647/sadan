@@ -11,15 +11,29 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                LinearGradient(
-                    colors: [
-                        Color(red: 0.025, green: 0.015, blue: 0.055),
-                        Color(red: 0.075, green: 0.025, blue: 0.13),
-                        Color(red: 0.025, green: 0.015, blue: 0.060)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+                ZStack {
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.018, green: 0.012, blue: 0.045),
+                            Color(red: 0.065, green: 0.022, blue: 0.12),
+                            Color(red: 0.018, green: 0.012, blue: 0.048)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.38, green: 0.20, blue: 0.72).opacity(0.22), .clear],
+                        center: .topTrailing,
+                        startRadius: 8,
+                        endRadius: 360
+                    )
+                    RadialGradient(
+                        colors: [Color(red: 0.22, green: 0.12, blue: 0.48).opacity(0.16), .clear],
+                        center: .bottomLeading,
+                        startRadius: 4,
+                        endRadius: 320
+                    )
+                }
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -122,7 +136,6 @@ private struct SoftPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.9 : 1.0)
-            .animation(.spring(response: 0.28, dampingFraction: 0.58), value: configuration.isPressed)
     }
 }
 
@@ -285,14 +298,7 @@ private struct MessageBubbleView: View {
 
     var body: some View {
         Group {
-            if showsCursor {
-                TimelineView(.periodic(from: .now, by: 0.5)) { context in
-                    bubbleText(cursorVisible: context.date.timeIntervalSinceReferenceDate
-                        .truncatingRemainder(dividingBy: 1) < 0.5)
-                }
-            } else {
-                bubbleText(cursorVisible: false)
-            }
+            bubbleText(cursorVisible: showsCursor)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
