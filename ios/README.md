@@ -27,7 +27,7 @@ Conversation and memory data are stored in the app's Application Support directo
 
 ## Build
 
-The Xcode project is generated from `project.yml` using XcodeGen. GitHub Actions includes a manual-only unsigned iOS device compile check and a separate manual-only unsigned IPA packaging workflow. Neither workflow runs automatically on commits or pull requests. The IPA workflow is not invoked during static audits.
+The Xcode project is generated from `project.yml` using XcodeGen. The canonical Swift dependency lockfile is tracked at `ios/Package.resolved`; CI copies it into the generated Xcode project's shared workspace location before resolving packages, and disables automatic package re-resolution. Update the lockfile only through an intentional dependency-resolution change, then review every direct and transitive pin. GitHub Actions includes a manual-only unsigned iOS device compile check and a separate manual-only unsigned IPA packaging workflow. Neither workflow runs automatically on commits or pull requests. The IPA workflow is not invoked during static audits.
 
 ## Device acceptance tests
 
