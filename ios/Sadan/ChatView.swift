@@ -380,6 +380,8 @@ private struct ChatComposerView: View {
     @State private var showingPhotoPicker = false
     @State private var showingDocumentPicker = false
     @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var photoLoadTask: Task<Void, Never>?
+    @State private var photoSelectionID = UUID()
     @State private var selectedPhoto: UIImage?
     @State private var selectedPhotoURL: URL?
     @State private var isAnalyzingImage = false
@@ -502,11 +504,32 @@ private struct ChatComposerView: View {
         }
         .photosPicker(isPresented: $showingPhotoPicker, selection: $selectedPhotoItem, matching: .images)
         .onChange(of: selectedPhotoItem) { _, item in
-            Task {
-                guard let item,
-                      let data = try? await item.loadTransferable(type: Data.self),
-                      let (image, jpeg) = Self.makePreviewAndJPEG(from: data) else { return }
+            photoLoadTask?.cancel()
+            let selectionID = UUID()
+            photoSelectionID = selectionID
+
+            guard let item else {
+                selectedPhoto = nil
+                if let selectedPhotoURL {
+                    try? FileManager.default.removeItem(at: selectedPhotoURL)
+                }
+                selectedPhotoURL = nil
+                return
+            }
+
+            photoLoadTask = Task {
                 do {
+                    guard let data = try await item.loadTransferable(type: Data.self) else {
+                        throw NSError(domain: "SadanAttachment", code: 6, userInfo: [NSLocalizedDescriptionKey: "无法读取所选图片。"])
+                    }
+                    guard data.count <= 40 * 1_024 * 1_024 else {
+                        throw NSError(domain: "SadanAttachment", code: 7, userInfo: [NSLocalizedDescriptionKey: "原始图片超过 40 MB，请选择较小的图片。"])
+                    }
+                    guard !Task.isCancelled, photoSelectionID == selectionID else { return }
+                    guard let (image, jpeg) = Self.makePreviewAndJPEG(from: data) else {
+                        throw NSError(domain: "SadanAttachment", code: 8, userInfo: [NSLocalizedDescriptionKey: "图片格式暂不支持或文件已损坏。"])
+                    }
+
                     let directory = FileManager.default.temporaryDirectory
                         .appendingPathComponent("SadanAttachments", isDirectory: true)
                     try FileManager.default.createDirectory(
@@ -515,17 +538,21 @@ private struct ChatComposerView: View {
                     )
                     let imageURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
                     try jpeg.write(to: imageURL, options: .atomic)
-                    await MainActor.run {
-                        if let previousURL = selectedPhotoURL {
-                            try? FileManager.default.removeItem(at: previousURL)
-                        }
-                        selectedPhoto = image
-                        selectedPhotoURL = imageURL
+
+                    guard !Task.isCancelled, photoSelectionID == selectionID else {
+                        try? FileManager.default.removeItem(at: imageURL)
+                        return
                     }
+                    if let previousURL = selectedPhotoURL {
+                        try? FileManager.default.removeItem(at: previousURL)
+                    }
+                    selectedPhoto = image
+                    selectedPhotoURL = imageURL
+                } catch is CancellationError {
+                    // A newer photo selection superseded this load.
                 } catch {
-                    await MainActor.run {
-                        attachmentNotice = "图片暂时无法保存：\(error.localizedDescription)"
-                    }
+                    guard photoSelectionID == selectionID else { return }
+                    attachmentNotice = "图片暂时无法读取：\(error.localizedDescription)"
                 }
             }
         }
