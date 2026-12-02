@@ -111,16 +111,12 @@ struct ChatView: View {
                 .ignoresSafeArea()
             }
             .navigationTitle("Sadan")
-             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Menu {
-                        Button("记忆", systemImage: "brain") { showingMemories = true }
-                        Button("导出备份", systemImage: "square.and.arrow.up") { shareURL = store.exportArchive() }
-                        Button("导入备份", systemImage: "square.and.arrow.down") { showingImporter = true }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                }
+            .toolbar {
+                ChatActionsToolbar(
+                    onMemories: { showingMemories = true },
+                    onExport: { shareURL = store.exportArchive() },
+                    onImport: { showingImporter = true }
+                )
             }
             .sheet(isPresented: $showingMemories) { memoriesSheet }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
@@ -176,10 +172,8 @@ struct ChatView: View {
             }
             .navigationTitle("Sadan 的记忆")
             .navigationBarTitleDisplayMode(.inline)
-             .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("完成") { showingMemories = false }
-                }
+            .toolbar {
+                DoneToolbar { showingMemories = false }
             }
         }
     }
@@ -195,4 +189,33 @@ private struct ShareSheet: UIViewControllerRepresentable {
 
 extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
+}
+
+
+private struct ChatActionsToolbar: ToolbarContent {
+    let onMemories: () -> Void
+    let onExport: () -> Void
+    let onImport: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("记忆", systemImage: "brain", action: onMemories)
+                Button("导出备份", systemImage: "square.and.arrow.up", action: onExport)
+                Button("导入备份", systemImage: "square.and.arrow.down", action: onImport)
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+        }
+    }
+}
+
+private struct DoneToolbar: ToolbarContent {
+    let action: () -> Void
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("完成", action: action)
+        }
+    }
 }
