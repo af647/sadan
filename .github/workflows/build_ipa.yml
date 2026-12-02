@@ -1,11 +1,15 @@
 name: Build Sadan IPA
 
-# Manual-only workflow. Dispatch only with the user's explicit approval.
+# Build the IPA on updates to the main development branch; manual dispatch remains available.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
 
 on:
+  push:
+    branches:
+      - main
+      - feature/native-ios-app
   workflow_dispatch:
 
 permissions:
