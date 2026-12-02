@@ -22,12 +22,17 @@ struct ChatView: View {
             .toolbar(.hidden, for: .navigationBar)
             .preferredColorScheme(.light)
             .safeAreaInset(edge: .top, spacing: 0) {
-                ChatHeaderView {
-                    showingMemories = true
-                }
+                ChatHeaderView(
+                    onSettings: { showingMemories = true },
+                    onImport: { showingImporter = true },
+                    onExport: exportArchive
+                )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                ChatComposerView()
+                ChatComposerView(
+                    onImport: { showingImporter = true },
+                    onOpenMemories: { showingMemories = true }
+                )
             }
             .onChange(of: store.isGenerating) { wasGenerating, isGenerating in
                 if wasGenerating && !isGenerating {
@@ -71,40 +76,64 @@ struct ChatView: View {
 
 private struct ChatHeaderView: View {
     let onSettings: () -> Void
+    let onImport: () -> Void
+    let onExport: () -> Void
 
     var body: some View {
         HStack(spacing: 0) {
             Button(action: onSettings) {
                 Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: 42, height: 42)
+                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                    .contentShape(Circle())
             }
+            .buttonStyle(SoftPressButtonStyle())
             .accessibilityLabel("打开记忆与设置")
 
             Spacer()
 
             Text("Sadan")
                 .font(.system(size: 20, weight: .semibold))
+                .tracking(-0.35)
                 .foregroundStyle(.primary)
 
             Spacer()
 
-            Button(action: onSettings) {
+            Menu {
+                Button(action: onImport) {
+                    Label("导入备份", systemImage: "square.and.arrow.down")
+                }
+                Button(action: onExport) {
+                    Label("导出备份", systemImage: "square.and.arrow.up")
+                }
+                Button(action: onSettings) {
+                    Label("记忆与设置", systemImage: "brain")
+                }
+            } label: {
                 Image(systemName: "ellipsis")
-                    .font(.system(size: 21, weight: .semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: 42, height: 42)
+                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
+                    .contentShape(Circle())
             }
+            .buttonStyle(SoftPressButtonStyle())
             .accessibilityLabel("更多选项")
         }
-        .padding(.horizontal, 12)
-        .frame(height: 52)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea(edges: .top))
+        .padding(.horizontal, 16)
+        .frame(height: 58)
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(uiColor: .systemBackground).opacity(0.72))
+                .ignoresSafeArea(edges: .top)
+        }
         .overlay(alignment: .bottom) {
-            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
+            Rectangle()
+                .fill(Color.primary.opacity(0.045))
+                .frame(height: 0.5)
         }
     }
 }
@@ -126,6 +155,15 @@ private struct ConversationMessagesView: View {
             } else {
                 messagesList
             }
+        }
+        .contentShape(Rectangle())
+        .onTapGesture {
+            UIApplication.shared.sendAction(
+                #selector(UIResponder.resignFirstResponder),
+                to: nil,
+                from: nil,
+                for: nil
+            )
         }
     }
 
@@ -310,19 +348,27 @@ private struct ChatNoticeView: View {
 
 private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
+    let onImport: () -> Void
+    let onOpenMemories: () -> Void
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            Button {
-                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            Menu {
+                Button(action: onImport) {
+                    Label("导入备份", systemImage: "square.and.arrow.down")
+                }
+                Button(action: onOpenMemories) {
+                    Label("管理记忆", systemImage: "brain")
+                }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 23, weight: .regular))
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 36, height: 44)
+                    .frame(width: 38, height: 44)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel("更多功能")
+            .buttonStyle(SoftPressButtonStyle())
+            .accessibilityLabel("添加功能")
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
                 .font(.system(size: 16))
