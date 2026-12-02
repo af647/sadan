@@ -465,7 +465,12 @@ private struct ChatComposerView: View {
                 guard let item,
                       let data = try? await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data) else { return }
-                await MainActor.run {\n                    selectedPhoto = image\n                    if !store.draft.contains("[已选择图片") {\n                        store.draft += (store.draft.isEmpty ? "" : "\\n") + "[已选择图片；当前本地文本模型暂不支持图像识别]"\n                    }\n                }
+                await MainActor.run {
+                    selectedPhoto = image
+                    if !store.draft.contains("[已选择图片") {
+                        store.draft += (store.draft.isEmpty ? "" : "\n") + "[已选择图片；当前本地文本模型暂不支持图像识别]"
+                    }
+                }
             }
         }
         .fileImporter(
