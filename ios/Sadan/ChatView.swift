@@ -342,9 +342,18 @@ private struct ChatNoticeView: View {
     var body: some View {
         HStack(spacing: 7) {
             if store.isAnalyzingImage {
-                ProgressView()
-                    .tint(.white.opacity(0.85))
-                    .scaleEffect(0.78)
+                if let progress = store.imageAnalysisProgress {
+                    ProgressView(value: progress)
+                        .tint(.white.opacity(0.85))
+                        .frame(width: 54)
+                    Text("\(Int((progress * 100).rounded()))%")
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(.white.opacity(0.82))
+                } else {
+                    ProgressView()
+                        .tint(.white.opacity(0.85))
+                        .scaleEffect(0.78)
+                }
                 Text(store.imageAnalysisStatus.isEmpty ? "正在分析图片……" : store.imageAnalysisStatus)
                     .font(.caption2)
                     .foregroundStyle(.white.opacity(0.82))
