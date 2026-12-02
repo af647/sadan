@@ -1,0 +1,108 @@
+name: Sadan iOS comment-triggered build
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sadan-ios-comment-build
+  cancel-in-progress: false
+
+jobs:
+  compile-ios-device:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.body == '/build-ios' &&
+      (
+        github.event.comment.author_association == 'OWNER' ||
+        github.event.comment.author_association == 'MEMBER' ||
+        github.event.comment.author_association == 'COLLABORATOR'
+      )
+    runs-on: macos-26-intel
+    timeout-minutes: 75
+    steps:
+      - name: Check out the approved Sadan build branch
+        uses: actions/checkout@v4
+        with:
+          ref: codemagic-restore
+
+      - name: Diagnose runner image
+        run: |
+          set -euxo pipefail
+          uname -a
+          sw_vers
+          xcodebuild -version
+          xcode-select -p
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.6"
+
+      - name: Disable broken SwiftSyntax macro prebuilts
+        run: defaults write com.apple.dt.Xcode IDEPackageEnablePrebuilts -bool NO
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install pinned XcodeGen
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o /tmp/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          mkdir -p /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          test -x /tmp/xcodegen/XcodeGen/bin/xcodegen
+          test -d /tmp/xcodegen/XcodeGen/share/xcodegen/SettingPresets
+          sudo bash /tmp/xcodegen/XcodeGen/install.sh /usr/local
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Restore committed Swift package lockfile
+        run: |
+          set -euo pipefail
+          LOCKFILE="ios/Sadan.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          mkdir -p "$(dirname "$LOCKFILE")"
+          test -s ios/Package.resolved
+          cp ios/Package.resolved "$LOCKFILE"
+
+      - name: Resolve only the pinned Swift packages
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild -resolvePackageDependencies \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution 2>&1 | tee /tmp/xcodebuild_logs/resolve.log
+
+      - name: Compile for iOS device arm64 (no signing, no IPA)
+        run: |
+          set -o pipefail
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee /tmp/xcodebuild_logs/build.log
+
+      - name: Upload Xcode build logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadan-ios-build-logs
+          path: /tmp/xcodebuild_logs/*.log
+          if-no-files-found: ignore
