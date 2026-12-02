@@ -9,10 +9,15 @@ struct ChatView: View {
     @State private var shareURL: URL?
     @State private var memoryDraft = ""
 
+    private var stageMood: SadanMood {
+        guard let reply = store.messages.last(where: { $0.role == .assistant })?.content else { return .neutral }
+        return SadanMood.infer(from: reply)
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                SadanStageView()
+                SadanStageView(mood: stageMood)
                     .frame(height: 350)
                     .overlay(alignment: .bottomLeading) {
                         Text("拖动旋转 · 双指缩放 · 轻触互动")
