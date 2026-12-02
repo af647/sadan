@@ -13,6 +13,11 @@ on:
     paths:
       - "ios/**"
       - ".github/workflows/ios-compile-check.yml"
+  push:
+    branches: [feature/native-ios-app]
+    paths:
+      - "ios/**"
+      - ".github/workflows/ios-compile-check.yml"
   workflow_dispatch:
 
 permissions:
