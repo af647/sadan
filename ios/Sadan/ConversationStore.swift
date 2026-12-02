@@ -391,7 +391,6 @@ final class ConversationStore: ObservableObject {
                   projectedBytes + message.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
                 return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
-            let previousMemory = memories[index]
             memories[index].content = replacement
             memories[index].createdAt = Date()
             guard persist() else {

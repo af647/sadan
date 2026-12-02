@@ -11,8 +11,16 @@ struct SadanApp: App {
                 .environmentObject(store)
                 .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, phase in
-                    guard phase != .active else { return }
-                    store.flushPendingPersistence()
+                    switch phase {
+                    case .background:
+                        Task {
+                            _ = await store.flushPendingPersistence()
+                        }
+                    case .active:
+                        store.presentPersistenceFailureIfNeeded()
+                    default:
+                        break
+                    }
                 }
         }
     }

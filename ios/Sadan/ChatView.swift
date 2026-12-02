@@ -365,7 +365,7 @@ private struct MemoriesView: View {
 
     private func saveMemory() {
         let result = store.addMemory(memoryDraft)
-        if result == "已保存到本机记忆。" {
+        if result == "记忆已添加，正在保存到本机。" {
             memoryDraft = ""
         }
     }
