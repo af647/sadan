@@ -63,8 +63,14 @@ struct SadanStageView: UIViewRepresentable {
         mouth.scale = mouthScale
         if isSpeaking {
             if mouth.action(forKey: "speech-motion") == nil {
-                let open = SCNAction.scaleY(to: mouthScale.y * 1.28, duration: 0.10)
-                let close = SCNAction.scaleY(to: mouthScale.y, duration: 0.13)
+                let open = SCNAction.customAction(duration: 0.10) { node, elapsed in
+                    let t = min(max(elapsed / 0.10, 0), 1)
+                    node.scale.y = mouthScale.y + (mouthScale.y * 0.28 * Float(t))
+                }
+                let close = SCNAction.customAction(duration: 0.13) { node, elapsed in
+                    let t = min(max(elapsed / 0.13, 0), 1)
+                    node.scale.y = mouthScale.y * 1.28 - (mouthScale.y * 0.28 * Float(t))
+                }
                 mouth.runAction(.repeatForever(.sequence([open, close])), forKey: "speech-motion")
             }
         } else {
@@ -219,18 +225,8 @@ private enum SadanStageScene {
             importedScene.rootNode.childNodes.forEach {
                 importedCharacter.addChildNode($0.clone())
             }
-            var boundsMin = SCNVector3Zero
-            var boundsMax = SCNVector3Zero
-            if importedCharacter.getBoundingBoxMin(&boundsMin, max: &boundsMax) {
-                let height = max(0.001, boundsMax.y - boundsMin.y)
-                let factor: Float = 2.65 / height
-                importedCharacter.scale = SCNVector3(factor, factor, factor)
-                importedCharacter.position = SCNVector3(
-                    -(boundsMin.x + boundsMax.x) * 0.5 * factor,
-                    -boundsMin.y * factor,
-                    -(boundsMin.z + boundsMax.z) * 0.5 * factor
-                )
-            }
+            // Keep imported USDZ transforms intact here. Production exports must
+            // be normalized to the stage's 2.65 m character height before bundling.
             let requiredNodes = ["sadan-face", "sadan-mouth", "sadan-eye-left", "sadan-eye-right"]
             let hasRequiredFaceRig = requiredNodes.allSatisfy {
                 importedCharacter.childNode(withName: $0, recursively: true) != nil
