@@ -395,6 +395,7 @@ private struct ChatComposerView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
+            .disabled(isAnalyzingImage || store.isGenerating)
             .accessibilityLabel("添加功能")
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
@@ -403,6 +404,7 @@ private struct ChatComposerView: View {
                 .lineLimit(1...6)
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
+                .disabled(isAnalyzingImage || store.isGenerating)
                 .accessibilityLabel("发送给 Sadan 的消息")
                 .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
                 .frame(minHeight: 44, alignment: .center)
