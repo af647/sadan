@@ -94,7 +94,7 @@ struct ChatView: View {
                 allowsMultipleSelection: true
             ) { result in
                 guard case .success(let urls) = result else { return }
-                selectedFileNames.append(contentsOf: urls.map(\\.lastPathComponent))
+                selectedFileNames.append(contentsOf: urls.map(\.lastPathComponent))
             }
             .sheet(item: $shareArchive) { archive in
                 ShareSheet(items: [archive.url])
@@ -393,7 +393,7 @@ private struct ChatComposerView: View {
         VStack(spacing: 8) {
             if hasAttachments {
                 HStack(spacing: 8) {
-                    ForEach(Array(photoData.enumerated()), id: \\.offset) { _, data in
+                    ForEach(Array(photoData.enumerated()), id: \.offset) { _, data in
                         if let image = UIImage(data: data) {
                             Image(uiImage: image)
                                 .resizable()
@@ -404,7 +404,7 @@ private struct ChatComposerView: View {
                     }
                     if !fileNames.isEmpty {
                         VStack(alignment: .leading, spacing: 3) {
-                            ForEach(fileNames, id: \\.self) { name in
+                            ForEach(fileNames, id: \.self) { name in
                                 Label(name, systemImage: "doc")
                                     .font(.system(size: 12, weight: .medium))
                                     .lineLimit(1)
