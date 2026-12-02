@@ -4,7 +4,6 @@ import UIKit
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
-    @StateObject private var motion = MotionManager()
     @State private var showingMemories = false
     @State private var showingImporter = false
     @State private var shareArchive: ShareableArchive?
@@ -66,16 +65,6 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
         }
-        .task {
-            do {
-                try await Task.sleep(for: .seconds(1))
-            } catch {
-                return
-            }
-            guard !Task.isCancelled else { return }
-            motion.start()
-        }
-        .onDisappear { motion.stop() }
     }
 
     private func exportArchive() {
