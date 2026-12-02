@@ -169,9 +169,9 @@ private enum SadanStageScene {
             hairTail.name = "sadan-hair-tail-\(side)"
             character.addChildNode(hairTail)
             hairTail.runAction(.repeatForever(.sequence([
-                .rotateBy(x: 0, y: 0, z: Double(side) * 0.045, duration: 1.7),
-                .rotateBy(x: 0, y: 0, z: Double(side) * -0.09, duration: 3.4),
-                .rotateBy(x: 0, y: 0, z: Double(side) * 0.045, duration: 1.7)
+                .rotateBy(x: 0, y: 0, z: CGFloat(side) * 0.045, duration: 1.7),
+                .rotateBy(x: 0, y: 0, z: CGFloat(side) * -0.09, duration: 3.4),
+                .rotateBy(x: 0, y: 0, z: CGFloat(side) * 0.045, duration: 1.7)
             ])))
         }
 
