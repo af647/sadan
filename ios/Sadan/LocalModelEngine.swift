@@ -51,6 +51,8 @@ final class LocalModelEngine: ObservableObject {
     private var activeGenerationID: UUID?
     private var stopRequestedGenerationID: UUID?
     private var modelContainer: ModelContainer?
+    private var modelLoadTask: Task<ModelContainer, Error>?
+    private var hasAllocatedModelResources = false
     private var turnsInSession = 0
     private let maximumTurnsPerSession = 8
     private let maximumGeneratedTokens = 1_536
@@ -65,11 +67,14 @@ final class LocalModelEngine: ObservableObject {
     /// Call only while generation is idle; MLX model weights are resident while the container is retained.
     func releaseModelResources() {
         guard generationState == .idle else { return }
-        let hadModelResources = session != nil || currentLifecycle != nil || modelContainer != nil
+        let hadModelResources = hasAllocatedModelResources || session != nil || currentLifecycle != nil || modelContainer != nil
         session = nil
         currentLifecycle = nil
         currentLifecycleGenerationID = nil
         modelContainer = nil
+        modelLoadTask?.cancel()
+        modelLoadTask = nil
+        hasAllocatedModelResources = false
         turnsInSession = 0
         // Avoid clearing the process-wide MLX cache when no text model was loaded.
         // When resources existed, release their references before returning reusable buffers.
@@ -102,7 +107,13 @@ final class LocalModelEngine: ObservableObject {
         stopRequestedGenerationID = generationID
         generationState = .stopping
 
-        // During model download there is no lifecycle to interrupt; streamReply consumes the stop request at its next checkpoint.
+        // Cancel the downloader while there is no session to interrupt. The pinned
+        // Hugging Face downloader propagates task cancellation to URLSession downloads.
+        if let modelLoadTask {
+            modelLoadTask.cancel()
+            return
+        }
+
         guard currentLifecycleGenerationID == generationID,
               let lifecycle = currentLifecycle else { return }
 
@@ -132,8 +143,20 @@ final class LocalModelEngine: ObservableObject {
                 modelLoadingStatus = "正在连接 Hugging Face，并准备首次下载模型文件（约 2.4 GB）…"
                 let configuration = ModelConfiguration(id: Self.modelID)
                 startDownloadProgressMonitoring()
-                modelContainer = try await #huggingFaceLoadModelContainer(configuration: configuration)
-                stopDownloadProgressMonitoring(completed: true)
+                hasAllocatedModelResources = true
+                let loadTask = Task<ModelContainer, Error> {
+                    try await #huggingFaceLoadModelContainer(configuration: configuration)
+                }
+                modelLoadTask = loadTask
+                do {
+                    let loaded = try await loadTask.value
+                    if modelLoadTask === loadTask { modelLoadTask = nil }
+                    modelContainer = loaded
+                    stopDownloadProgressMonitoring(completed: true)
+                } catch {
+                    if modelLoadTask === loadTask { modelLoadTask = nil }
+                    throw error
+                }
             } else {
                 modelLoadingStatus = "正在准备本地模型…"
             }
@@ -192,6 +215,14 @@ final class LocalModelEngine: ObservableObject {
             }
             session = nil
             turnsInSession = 0
+            // A failed first load can leave temporary MLX buffers even though no
+            // ModelContainer was produced. Drop our references before clearing them.
+            if modelContainer == nil, hasAllocatedModelResources {
+                currentLifecycle = nil
+                currentLifecycleGenerationID = nil
+                hasAllocatedModelResources = false
+                Memory.clearCache()
+            }
             throw error
         }
     }
