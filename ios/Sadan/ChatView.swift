@@ -13,9 +13,10 @@ struct ChatView: View {
             VStack(spacing: 0) {
                 ChatHeader(
                     onMemories: { showingMemories = true },
-                    onExport: {\n                        if let url = store.exportArchive() {\n                            shareArchive = ShareableArchive(url: url)\n                        }\n                    },
+                    onExport: exportArchive,
                     onImport: { showingImporter = true }
                 )
+
                 ConversationMessagesView()
                 ChatNoticeView()
                 ChatComposerView()
@@ -25,15 +26,22 @@ struct ChatView: View {
             .sheet(isPresented: $showingMemories) {
                 MemoriesView(isPresented: $showingMemories)
             }
-            .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
-                if case .success(let url) = result {
-                    store.importArchive(from: url)
-                }
+            .fileImporter(
+                isPresented: $showingImporter,
+                allowedContentTypes: [.json]
+            ) { result in
+                guard case .success(let url) = result else { return }
+                store.importArchive(from: url)
             }
-            .sheet(item: $shareURL) { url in
-                ShareSheet(items: [url])
+            .sheet(item: $shareArchive) { archive in
+                ShareSheet(items: [archive.url])
             }
         }
+    }
+
+    private func exportArchive() {
+        guard let url = store.exportArchive() else { return }
+        shareArchive = ShareableArchive(url: url)
     }
 }
 
@@ -46,7 +54,9 @@ private struct ChatHeader: View {
         HStack {
             Text("Sadan")
                 .font(.headline.weight(.semibold))
+
             Spacer()
+
             Menu {
                 Button("记忆", systemImage: "brain", action: onMemories)
                 Button("导出备份", systemImage: "square.and.arrow.up", action: onExport)
@@ -84,6 +94,7 @@ private struct ConversationMessagesView: View {
                         MessageRowView(message: message)
                             .id(message.id)
                     }
+
                     if store.isGenerating {
                         GenerationStatusView()
                     }
@@ -109,14 +120,18 @@ private struct EmptyConversationView: View {
     var body: some View {
         VStack(spacing: 12) {
             Spacer(minLength: 28)
+
             Image(systemName: "bubble.left.and.bubble.right.fill")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(Color.purple)
+
             Text("我在。")
                 .font(.title2.weight(.semibold))
+
             Text("这里是只属于我们的对话空间。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
+
             Spacer(minLength: 28)
         }
         .frame(maxWidth: .infinity)
@@ -146,8 +161,14 @@ private struct MessageBubbleView: View {
         Text(displayText)
             .padding(13)
             .foregroundStyle(message.role == .user ? Color.white : Color.primary)
-            .background(bubbleColor, in: RoundedRectangle(cornerRadius: 17))
-            .frame(maxWidth: 310, alignment: message.role == .user ? .trailing : .leading)
+            .background(
+                bubbleColor,
+                in: RoundedRectangle(cornerRadius: 17)
+            )
+            .frame(
+                maxWidth: 310,
+                alignment: message.role == .user ? .trailing : .leading
+            )
     }
 
     private var displayText: String {
@@ -164,10 +185,13 @@ private struct MessageBubbleView: View {
 private struct GenerationStatusView: View {
     var body: some View {
         HStack(spacing: 8) {
-            ProgressView().tint(.purple)
+            ProgressView()
+                .tint(.purple)
+
             Text("正在组织语言……")
                 .font(.caption)
                 .foregroundStyle(.secondary)
+
             Spacer()
         }
         .padding(.horizontal, 6)
@@ -265,6 +289,7 @@ private struct MemoriesView: View {
         NavigationStack {
             VStack(spacing: 0) {
                 header
+
                 List {
                     addMemorySection
                     savedMemoriesSection
@@ -278,7 +303,9 @@ private struct MemoriesView: View {
         HStack {
             Text("Sadan 的记忆")
                 .font(.headline.weight(.semibold))
+
             Spacer()
+
             Button("完成") {
                 isPresented = false
             }
@@ -290,8 +317,11 @@ private struct MemoriesView: View {
         Section {
             TextField("例如：我喜欢……", text: $memoryDraft, axis: .vertical)
                 .lineLimit(1...4)
+
             Button("保存记忆", action: saveMemory)
-                .disabled(memoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(
+                    memoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                )
         } header: {
             Text("添加一条记忆")
         } footer: {
@@ -327,16 +357,23 @@ private struct MemoriesView: View {
     }
 }
 
-private struct ShareableArchive: Identifiable {\n    let id = UUID()\n    let url: URL\n}\n\nprivate struct ShareSheet: UIViewControllerRepresentable {
+private struct ShareableArchive: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
+        UIActivityViewController(
+            activityItems: items,
+            applicationActivities: nil
+        )
     }
 
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-
-extension URL: @retroactive Identifiable {
-    public var id: String { absoluteString }
+    func updateUIViewController(
+        _ controller: UIActivityViewController,
+        context: Context
+    ) {}
 }
