@@ -1,0 +1,97 @@
+name: Resolve and pin Sadan Swift packages
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "ios/project.yml"
+      - "ios/Sadan/**"
+      - ".github/workflows/resolve-swift-packages.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sadan-package-lock-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-packages:
+    if: github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - name: Check out pull request branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          persist-credentials: true
+
+      - name: Select Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.6"
+
+      - name: Disable broken SwiftSyntax macro prebuilts
+        run: defaults write com.apple.dt.Xcode IDEPackageEnablePrebuilts -bool NO
+
+      - name: Install pinned XcodeGen
+        run: |
+          set -euo pipefail
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o /tmp/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          mkdir -p /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          test -x /tmp/xcodegen/XcodeGen/bin/xcodegen
+          test -d /tmp/xcodegen/XcodeGen/share/xcodegen/SettingPresets
+          sudo bash /tmp/xcodegen/XcodeGen/install.sh /usr/local
+          xcodegen --version
+
+      - name: Generate Xcode project
+        run: cd ios && xcodegen generate
+
+      - name: Resolve Swift packages only (no app build)
+        run: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -derivedDataPath build/PackageResolution
+
+      - name: Validate and stage Package.resolved
+        run: |
+          set -euo pipefail
+          RESOLVED="ios/Sadan.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          test -s "$RESOLVED"
+          python3 - "$RESOLVED" <<'PY'
+          import json, pathlib, sys
+          path = pathlib.Path(sys.argv[1])
+          data = json.loads(path.read_text())
+          pins = data.get("pins")
+          if not isinstance(pins, list) or not pins:
+              raise SystemExit("Package.resolved is missing a non-empty pins array")
+          identities = [p.get("identity") for p in pins]
+          if len(identities) != len(set(identities)):
+              raise SystemExit("Package.resolved contains duplicate package identities")
+          required = {"mlx-swift-lm", "swift-huggingface", "swift-transformers"}
+          missing = required - set(identities)
+          if missing:
+              raise SystemExit(f"Missing required direct dependencies: {sorted(missing)}")
+          print(f"Validated {len(pins)} resolved package pins")
+          PY
+          cp "$RESOLVED" ios/Package.resolved
+          git add ios/Package.resolved
+
+      - name: Commit lockfile to the pull request branch
+        env:
+          BRANCH_NAME: ${{ github.head_ref }}
+        run: |
+          set -euo pipefail
+          if git diff --cached --quiet; then
+            echo "Package.resolved is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Pin resolved Swift package dependencies"
+          git push origin "HEAD:${BRANCH_NAME}"
