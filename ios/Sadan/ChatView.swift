@@ -111,20 +111,30 @@ struct ChatView: View {
                 .ignoresSafeArea()
             }
             .navigationTitle("Sadan")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        Button("记忆", systemImage: "brain") { showingMemories = true }
-                        Button("导出备份", systemImage: "square.and.arrow.up") { shareURL = store.exportArchive() }
-                        Button("导入备份", systemImage: "square.and.arrow.down") { showingImporter = true }
-                    } label: { Image(systemName: "ellipsis.circle") }
-                }
-            }
+            .toolbar { conversationToolbar }
             .sheet(isPresented: $showingMemories) { memoriesSheet }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
                 if case .success(let url) = result { store.importArchive(from: url) }
             }
             .sheet(item: $shareURL) { url in ShareSheet(items: [url]) }
+        }
+    }
+
+    private var conversationToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Menu {
+                Button("记忆", systemImage: "brain") { showingMemories = true }
+                Button("导出备份", systemImage: "square.and.arrow.up") { shareURL = store.exportArchive() }
+                Button("导入备份", systemImage: "square.and.arrow.down") { showingImporter = true }
+            } label: {
+                Image(systemName: "ellipsis.circle")
+            }
+        }
+    }
+
+    private var memoriesToolbar: some ToolbarContent {
+        ToolbarItem(placement: .topBarTrailing) {
+            Button("完成") { showingMemories = false }
         }
     }
 
@@ -173,11 +183,7 @@ struct ChatView: View {
             }
             .navigationTitle("Sadan 的记忆")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { showingMemories = false }
-                }
-            }
+            .toolbar { memoriesToolbar }
         }
     }
 }
