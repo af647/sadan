@@ -354,6 +354,11 @@ final class ConversationStore: ObservableObject {
         }
     }
 
+    /// Flush debounced token updates when the app is leaving the foreground.
+    func flushPendingPersistence() {
+        persist()
+    }
+
     private func persist() {
         persistenceTask?.cancel()
         persistenceTask = nil
