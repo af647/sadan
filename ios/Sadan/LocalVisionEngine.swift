@@ -12,6 +12,7 @@ final class LocalVisionEngine {
 
     private var modelContainer: ModelContainer?
     private(set) var isLoading = false
+    private var isCancellationRequested = false
     var onStatusChange: ((String) -> Void)?
     var onProgressChange: ((Double, String) -> Void)?
 
@@ -22,6 +23,7 @@ final class LocalVisionEngine {
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
         try Task.checkCancellation()
+        isCancellationRequested = false
         guard imageURL.isFileURL,
               FileManager.default.fileExists(atPath: imageURL.path) else {
             throw LocalVisionError.invalidImage
@@ -44,22 +46,36 @@ final class LocalVisionEngine {
                 download: { [weak self] progress in
                     let fraction = min(max(progress.fractionCompleted, 0), 1)
                     Task { @MainActor [weak self] in
-                        self?.onProgressChange?(fraction, "正在下载视觉模型……")
+                        guard let self, !self.isCancellationRequested else { return }
+                        self.onProgressChange?(fraction, "正在下载视觉模型……")
                     }
                 },
                 weights: { [weak self] progress in
                     let fraction = min(max(progress.fractionCompleted, 0), 1)
                     Task { @MainActor [weak self] in
-                        self?.onProgressChange?(fraction, "正在从本机读取视觉模型……")
+                        guard let self, !self.isCancellationRequested else { return }
+                        self.onProgressChange?(fraction, "正在从本机读取视觉模型……")
                     }
                 }
             )
-            let loaded = try await VLMModelFactory.shared.loadContainer(
-                from: #hubDownloader(),
-                using: #huggingFaceTokenizerLoader(),
-                configuration: configuration,
-                progress: loadProgress
-            )
+            let loaded = try await withTaskCancellationHandler {
+                try await VLMModelFactory.shared.loadContainer(
+                    from: #hubDownloader(),
+                    using: #huggingFaceTokenizerLoader(),
+                    configuration: configuration,
+                    progress: loadProgress
+                )
+            } onCancel: { [weak self] in
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.isCancellationRequested = true
+                    self.onStatusChange?("已请求停止，正在等待当前模型加载步骤结束……")
+                }
+            }
+            // The downloader can stop cooperatively. The pinned MLX weight loader
+            // has no cancellation checks, so cancellation may only take effect
+            // after it returns. Never retain or use a container after that request.
+            try Task.checkCancellation()
             modelContainer = loaded
             container = loaded
         }
