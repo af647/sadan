@@ -1,12 +1,18 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
+import PhotosUI
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
     @State private var showingMemories = false
     @State private var showingImporter = false
     @State private var shareArchive: ShareableArchive?
+    @State private var showingPhotoPicker = false
+    @State private var showingAttachmentImporter = false
+    @State private var selectedPhotos: [PhotosPickerItem] = []
+    @State private var photoData: [Data] = []
+    @State private var selectedFileNames: [String] = []
 
     var body: some View {
         NavigationStack {
@@ -23,15 +29,22 @@ struct ChatView: View {
             .preferredColorScheme(.light)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView(
-                    onSettings: { showingMemories = true },
-                    onImport: { showingImporter = true },
-                    onExport: exportArchive
+                    onMemories: { showingMemories = true },
+                    onImportBackup: { showingImporter = true },
+                    onExportBackup: exportArchive
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ChatComposerView(
-                    onImport: { showingImporter = true },
-                    onOpenMemories: { showingMemories = true }
+                    onChoosePhotos: { showingPhotoPicker = true },
+                    onChooseFiles: { showingAttachmentImporter = true },
+                    photoData: photoData,
+                    fileNames: selectedFileNames,
+                    onRemoveAttachments: {
+                        selectedPhotos = []
+                        photoData = []
+                        selectedFileNames = []
+                    }
                 )
             }
             .onChange(of: store.isGenerating) { wasGenerating, isGenerating in
@@ -58,6 +71,31 @@ struct ChatView: View {
                 guard case .success(let url) = result else { return }
                 store.importArchive(from: url)
             }
+            .photosPicker(
+                isPresented: $showingPhotoPicker,
+                selection: $selectedPhotos,
+                maxSelectionCount: 8,
+                matching: .images
+            )
+            .onChange(of: selectedPhotos) { _, items in
+                Task {
+                    var loaded: [Data] = []
+                    for item in items {
+                        if let data = try? await item.loadTransferable(type: Data.self) {
+                            loaded.append(data)
+                        }
+                    }
+                    photoData = loaded
+                }
+            }
+            .fileImporter(
+                isPresented: $showingAttachmentImporter,
+                allowedContentTypes: [.image, .pdf, .plainText, .data],
+                allowsMultipleSelection: true
+            ) { result in
+                guard case .success(let urls) = result else { return }
+                selectedFileNames.append(contentsOf: urls.map(\\.lastPathComponent))
+            }
             .sheet(item: $shareArchive) { archive in
                 ShareSheet(items: [archive.url])
             }
@@ -75,65 +113,53 @@ struct ChatView: View {
 }
 
 private struct ChatHeaderView: View {
-    let onSettings: () -> Void
-    let onImport: () -> Void
-    let onExport: () -> Void
+    let onMemories: () -> Void
+    let onImportBackup: () -> Void
+    let onExportBackup: () -> Void
 
     var body: some View {
-        ZStack {
-            Text("Sadan")
-                .font(.system(size: 20, weight: .semibold))
-                .tracking(-0.35)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity)
-
-            HStack {
-                Button(action: onSettings) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(.thinMaterial, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(SoftPressButtonStyle())
-                .accessibilityLabel("打开记忆与设置")
-
-                Spacer(minLength: 0)
-
-                Menu {
-                    Button(action: onImport) {
-                        Label("导入备份", systemImage: "square.and.arrow.down")
-                    }
-                    Button(action: onExport) {
-                        Label("导出备份", systemImage: "square.and.arrow.up")
-                    }
-                    Button(action: onSettings) {
-                        Label("记忆与设置", systemImage: "brain")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(.thinMaterial, in: Circle())
-                        .contentShape(Circle())
-                }
-                .buttonStyle(SoftPressButtonStyle())
-                .accessibilityLabel("更多选项")
+        HStack(spacing: 14) {
+            Button(action: onMemories) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 21, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
             }
+            .accessibilityLabel("打开记忆")
+
+            Text("Sadan")
+                .font(.system(size: 22, weight: .semibold))
+                .tracking(-0.4)
+                .foregroundStyle(.primary)
+
+            Spacer(minLength: 12)
+
+            Menu {
+                Button(action: onImportBackup) {
+                    Label("导入备份", systemImage: "square.and.arrow.down")
+                }
+                Button(action: onExportBackup) {
+                    Label("导出备份", systemImage: "square.and.arrow.up")
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21, weight: .medium))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多选项")
         }
+        .foregroundStyle(.primary)
+        .buttonStyle(SoftPressButtonStyle())
         .padding(.horizontal, 16)
-        .frame(height: 60)
+        .frame(height: 52)
         .background {
-            Rectangle()
-                .fill(.regularMaterial)
-                .overlay(Color(uiColor: .systemBackground).opacity(0.42))
+            Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.primary.opacity(0.025))
+                .fill(Color.primary.opacity(0.06))
                 .frame(height: 0.5)
         }
     }
@@ -212,10 +238,10 @@ private struct EmptyConversationView: View {
         VStack(spacing: 8) {
             Spacer()
             Text("我在。")
-                .font(.title2.weight(.medium))
+                .font(.system(size: 24, weight: .semibold))
                 .foregroundStyle(.primary)
             Text("想说什么，就告诉我。")
-                .font(.subheadline)
+                .font(.system(size: 17))
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -312,7 +338,7 @@ private struct MessageBubbleView: View {
     var body: some View {
         Group {
             bubbleText(cursorVisible: showsCursor)
-                .font(.system(size: 16, weight: .regular))
+                .font(.system(size: 17, weight: .regular))
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -349,80 +375,113 @@ private struct ChatNoticeView: View {
 
 private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
-    let onImport: () -> Void
-    let onOpenMemories: () -> Void
+    let onChoosePhotos: () -> Void
+    let onChooseFiles: () -> Void
+    let photoData: [Data]
+    let fileNames: [String]
+    let onRemoveAttachments: () -> Void
 
     private var hasDraft: Bool {
         !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var hasAttachments: Bool {
+        !photoData.isEmpty || !fileNames.isEmpty
+    }
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
-            Menu {
-                Button(action: onImport) {
-                    Label("导入备份", systemImage: "square.and.arrow.down")
-                }
-                Button(action: onOpenMemories) {
-                    Label("管理记忆", systemImage: "brain")
-                }
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(SoftPressButtonStyle())
-            .accessibilityLabel("添加功能")
-            .padding(.leading, 0)
-            .padding(.bottom, 0)
-
-            TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
-                .font(.system(size: 16))
-                .lineSpacing(3)
-                .lineLimit(1...6)
-                .submitLabel(.send)
-                .onSubmit(sendMessage)
-                .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(.primary)
-                .padding(.vertical, 8)
-                .frame(minHeight: 44, alignment: .center)
-
-            Button(action: sendOrStop) {
-                Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
-                    .background {
-                        Circle()
-                            .fill(sendIsDisabled
-                                  ? Color(uiColor: .tertiaryLabel).opacity(0.48)
-                                  : Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
+        VStack(spacing: 8) {
+            if hasAttachments {
+                HStack(spacing: 8) {
+                    ForEach(Array(photoData.enumerated()), id: \\.offset) { _, data in
+                        if let image = UIImage(data: data) {
+                            Image(uiImage: image)
+                                .resizable()
+                                .scaledToFill()
+                                .frame(width: 58, height: 58)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        }
                     }
-                    .contentShape(Circle())
+                    if !fileNames.isEmpty {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(fileNames, id: \\.self) { name in
+                                Label(name, systemImage: "doc")
+                                    .font(.system(size: 12, weight: .medium))
+                                    .lineLimit(1)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    Button(action: onRemoveAttachments) {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("移除附件")
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+
+                Text("附件选择与预览已启用；当前本地模型暂不支持识别图片或读取附件内容。")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 8)
             }
-            .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
-            .buttonStyle(SoftPressButtonStyle())
-            .disabled(store.generationState == .stopping || sendIsDisabled)
-            .frame(width: 44, height: 44)
-            .padding(.trailing, 0)
-            .padding(.bottom, 0)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.regularMaterial)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
+
+            HStack(alignment: .bottom, spacing: 8) {
+                Menu {
+                    Button(action: onChoosePhotos) {
+                        Label("上传图片", systemImage: "photo")
+                    }
+                    Button(action: onChooseFiles) {
+                        Label("上传文件", systemImage: "paperclip")
+                    }
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 22, weight: .regular))
+                        .foregroundStyle(.primary)
+                        .frame(width: 40, height: 44)
+                        .contentShape(Rectangle())
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.025), lineWidth: 0.5)
+                .accessibilityLabel("添加图片或文件")
+
+                TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
+                    .font(.system(size: 17))
+                    .lineSpacing(3)
+                    .lineLimit(1...6)
+                    .submitLabel(.send)
+                    .onSubmit(sendMessage)
+                    .accessibilityLabel("发送给 Sadan 的消息")
+                    .tint(.primary)
+                    .padding(.vertical, 8)
+                    .frame(minHeight: 44, alignment: .center)
+
+                Button(action: sendOrStop) {
+                    Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background {
+                            Circle()
+                                .fill(sendIsDisabled
+                                      ? Color(uiColor: .tertiaryLabel).opacity(0.48)
+                                      : Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
+                        }
+                        .contentShape(Circle())
                 }
+                .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
+                .buttonStyle(SoftPressButtonStyle())
+                .disabled(store.generationState == .stopping || sendIsDisabled)
+                .frame(width: 44, height: 44)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 28, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemBackground))
+            }
         }
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 8)
@@ -430,6 +489,7 @@ private struct ChatComposerView: View {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .bottom)
         }
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
     }
 
     private var sendIsDisabled: Bool {
