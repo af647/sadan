@@ -307,10 +307,17 @@ final class ConversationStore: ObservableObject {
     }
 
     private func load() {
-        guard let data = try? Data(contentsOf: fileURL, options: .mappedIfSafe),
-              let archive = try? Self.decodeAndValidateArchive(from: data) else { return }
-        messages = archive.messages
-        memories = archive.memories
+        guard FileManager.default.fileExists(atPath: fileURL.path) else { return }
+        do {
+            let data = try Data(contentsOf: fileURL, options: .mappedIfSafe)
+            let archive = try Self.decodeAndValidateArchive(from: data)
+            messages = archive.messages
+            memories = archive.memories
+        } catch {
+            // Keep the original file untouched so the user can recover it
+            // manually instead of silently presenting an empty conversation.
+            notice = "本机历史记录无法读取，原文件未删除。可以尝试导入此前导出的备份。"
+        }
     }
 
     private static func decodeAndValidateArchive(from data: Data) throws -> LocalArchive {
