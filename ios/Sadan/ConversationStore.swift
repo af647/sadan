@@ -58,7 +58,6 @@ final class ConversationStore: ObservableObject {
             persist()
             return
         }
-        captureExplicitMemory(from: value)
         let userMessage = ChatMessage(role: .user, content: value)
         messages.append(userMessage)
         let replyID = UUID()
@@ -151,29 +150,31 @@ final class ConversationStore: ObservableObject {
         generationTask?.cancel()
     }
 
-    func addMemory(_ text: String) {
+    @discardableResult
+    func addMemory(_ text: String) -> String {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty else { return }
+        guard !value.isEmpty else { return notice }
         guard value.count <= ArchiveLimits.maximumMemoryCharacters else {
             notice = "单条记忆不能超过 4,000 个字符。"
-            return
+            return notice
         }
         let key = Self.normalizedMemoryKey(value)
         guard !memories.contains(where: {
             Self.normalizedMemoryKey($0.content) == key
         }) else {
             notice = "这条内容已经在记忆里了。"
-            return
+            return notice
         }
         // Never silently evict older memories: reaching the cap requires the
         // user to review and remove entries explicitly.
         guard memories.count < ArchiveLimits.maximumMemories else {
             notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
-            return
+            return notice
         }
         memories.append(SadanMemory(content: value))
         notice = "已保存到本机记忆。"
         persist()
+        return notice
     }
 
     private static func normalizedMemoryKey(_ value: String) -> String {
@@ -184,16 +185,15 @@ final class ConversationStore: ObservableObject {
             .joined(separator: " ")
     }
 
-    private func captureExplicitMemory(from message: String) {
-        let prefixes = ["请记住：", "请记住:", "记住：", "记住:"]
-        guard let prefix = prefixes.first(where: { message.hasPrefix($0) }) else { return }
-        let fact = String(message.dropFirst(prefix.count))
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !fact.isEmpty else { return }
-        addMemory(fact)
-    }
-
     private func handleMemoryCommand(_ message: String) -> String? {
+        let savePrefixes = ["请记住：", "请记住:", "记住：", "记住:"]
+        if let prefix = savePrefixes.first(where: { message.hasPrefix($0) }) {
+            let fact = String(message.dropFirst(prefix.count))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !fact.isEmpty else { return "把要保存的内容告诉我，我再帮你记下来。" }
+            return addMemory(fact)
+        }
+
         let updatePrefixes = ["更新记忆：", "更新记忆:"]
         if let prefix = updatePrefixes.first(where: { message.hasPrefix($0) }) {
             let instruction = String(message.dropFirst(prefix.count))
