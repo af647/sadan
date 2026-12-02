@@ -556,8 +556,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func importArchive(from url: URL) {
-        guard !isGenerating else {
-            notice = "请等当前回复结束后再导入备份，避免打断正在进行的对话。"
+        guard !isGenerating, !isAnalyzingImage else {
+            notice = "请等当前回复或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
             return
         }
         do {
