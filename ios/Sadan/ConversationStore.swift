@@ -382,7 +382,8 @@ final class ConversationStore: ObservableObject {
             )
             var values = URLResourceValues()
             values.isExcludedFromBackup = true
-            try fileURL.setResourceValues(values)
+            var protectedURL = fileURL
+            try protectedURL.setResourceValues(values)
         } catch { notice = "保存失败：\(error.localizedDescription)" }
     }
 }
