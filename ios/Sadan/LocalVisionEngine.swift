@@ -13,6 +13,7 @@ final class LocalVisionEngine {
     private var modelContainer: ModelContainer?
     private(set) var isLoading = false
     var onStatusChange: ((String) -> Void)?
+    var onProgressChange: ((Double, String) -> Void)?
 
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
@@ -39,15 +40,31 @@ final class LocalVisionEngine {
             onStatusChange?("正在下载并加载本地视觉模型，首次使用需要下载模型文件……")
             defer { isLoading = false }
             let configuration = ModelConfiguration(id: Self.modelID)
+            let loadProgress = LoadProgressHandlers(
+                download: { [weak self] progress in
+                    let fraction = min(max(progress.fractionCompleted, 0), 1)
+                    Task { @MainActor [weak self] in
+                        self?.onProgressChange?(fraction, "正在下载视觉模型……")
+                    }
+                },
+                weights: { [weak self] progress in
+                    let fraction = min(max(progress.fractionCompleted, 0), 1)
+                    Task { @MainActor [weak self] in
+                        self?.onProgressChange?(fraction, "正在从本机读取视觉模型……")
+                    }
+                }
+            )
             let loaded = try await VLMModelFactory.shared.loadContainer(
                 from: #hubDownloader(),
                 using: #huggingFaceTokenizerLoader(),
-                configuration: configuration
+                configuration: configuration,
+                progress: loadProgress
             )
             modelContainer = loaded
             container = loaded
         }
 
+        onProgressChange?(1, "视觉模型已就绪，正在本机分析图片……")
         onStatusChange?("视觉模型已就绪，正在本机分析图片……")
         try Task.checkCancellation()
         let input = UserInput(
