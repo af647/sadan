@@ -22,11 +22,11 @@ The model has not yet been validated on the target iPhone. Real-device testing i
 - `ios/Sadan/` — SwiftUI app, local model engine, conversation storage, and memory retrieval.
 - `ios/project.yml` — XcodeGen project definition.
 - `ios/Package.resolved` — pinned Swift package dependencies.
-- `.github/workflows/ios-compile-check.yml` — unsigned iOS device build and IPA artifact workflow.
+- `.github/workflows/build.yml` and `build_ipa.yml` — manual-only unsigned iOS build workflows.
 
 ## Build policy
 
-The iOS compile workflow runs automatically when changes are pushed to `feature/native-ios-app`; it can also be started manually. It builds an unsigned iOS device app and uploads an unsigned IPA artifact. Do not treat an unsigned IPA as installable until it is signed with a valid provisioning profile. Static source review does not establish that the app compiles or runs successfully.
+Both GitHub Actions workflows are manual-only. A push to the repository must not start a build. They compile an unsigned iOS device app and upload an unsigned IPA artifact. Do not treat an unsigned IPA as installable until it is signed with a valid provisioning profile. Static source review does not establish that the app compiles or runs successfully.
 
 Generate the Xcode project with XcodeGen from the `ios` directory, then open the generated project in Xcode. Resolve only the committed package versions. The workflow packages the compiled app as an unsigned IPA for later signing and installation.
 
