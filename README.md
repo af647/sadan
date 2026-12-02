@@ -36,4 +36,5 @@ Conversation history and memories are stored locally in the app's Application Su
 
 ## Current validation status
 
+
 The project has not yet passed a final user-authorized device build and acceptance test. Do not treat the selected model, memory behavior, or performance as validated until tested on the target iPhone.
