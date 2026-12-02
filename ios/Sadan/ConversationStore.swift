@@ -39,6 +39,7 @@ final class ConversationStore: ObservableObject {
     private var persistenceVersion: UInt64 = 0
     private var writer: PersistenceWriter?
     private var persistenceFailurePending = false
+    private var startupLoadFailed = false
 
     var generationState: GenerationState { engine.generationState }
     var modelLoadingStatus: String? { engine.modelLoadingStatus }
@@ -61,7 +62,7 @@ final class ConversationStore: ObservableObject {
         let needsMigration = load()
         let insertedGreeting = insertProactiveGreetingIfNeeded()
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
-        if needsMigration || insertedGreeting {
+        if (needsMigration || insertedGreeting) && !startupLoadFailed {
             queuePersistence()
         }
     }
@@ -605,6 +606,7 @@ final class ConversationStore: ObservableObject {
             return true
         } catch {
             persistenceVersion = 0
+            startupLoadFailed = true
             notice = "本机历史记录无法读取，原文件未删除。可以尝试导入此前导出的备份。"
             return false
         }
