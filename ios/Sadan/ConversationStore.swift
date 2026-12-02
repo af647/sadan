@@ -153,6 +153,10 @@ final class ConversationStore: ObservableObject {
     }
 
     func send() {
+        guard !isAnalyzingImage else {
+            notice = "请等待图片分析完成后再发送消息。"
+            return
+        }
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard engine.generationState == .idle,
               currentGenerationID == nil,
