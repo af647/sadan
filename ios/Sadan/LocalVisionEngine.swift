@@ -8,10 +8,15 @@ import Tokenizers
 /// Separate on-device vision model. The existing text model remains untouched.
 @MainActor
 final class LocalVisionEngine {
-    static let modelID = "mlx-community/Qwen2.5-VL-3B-Instruct-4bit"
+    static let modelID = "mlx-community/Qwen2-VL-2B-Instruct-4bit"
 
     private var modelContainer: ModelContainer?
     private(set) var isLoading = false
+
+    /// Drops the model container so its weights can be reclaimed before loading the text model.
+    func unload() {
+        modelContainer = nil
+    }
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
         let container: ModelContainer
