@@ -28,6 +28,7 @@ final class ConversationStore: ObservableObject {
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
     @Published private(set) var isAnalyzingImage = false
+    @Published private(set) var imageAnalysisStatus = ""
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
     private var engineObservation: AnyCancellable?
@@ -107,7 +108,15 @@ final class ConversationStore: ObservableObject {
         }
         try Task.checkCancellation()
         isAnalyzingImage = true
-        defer { isAnalyzingImage = false }
+        imageAnalysisStatus = "正在准备本地视觉模型……"
+        visionEngine.onStatusChange = { [weak self] status in
+            self?.imageAnalysisStatus = status
+        }
+        defer {
+            isAnalyzingImage = false
+            imageAnalysisStatus = ""
+            visionEngine.onStatusChange = nil
+        }
 
         let prompt = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "请用中文描述图片中的主要内容、细节和可见文字。"
