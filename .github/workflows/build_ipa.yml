@@ -1,8 +1,6 @@
 name: Build Sadan IPA
 
-# Build trigger refreshed after the user resumed compilation.
-# CI request: compile current native iOS branch.
-# Build on every branch push; manual dispatch remains available.
+# Manual-only workflow. Dispatch only with the user's explicit approval.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
