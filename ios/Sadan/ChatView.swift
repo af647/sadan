@@ -101,6 +101,9 @@ private struct ConversationMessagesView: View {
                 }
                 .padding()
             }
+            .onAppear {
+                scrollToLatest(using: proxy)
+            }
             .onChange(of: store.messages.count) { _, _ in
                 scrollToLatest(using: proxy)
             }
