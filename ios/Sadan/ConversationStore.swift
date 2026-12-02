@@ -58,6 +58,10 @@ final class ConversationStore: ObservableObject {
             notice = "本机历史记录已达到字符容量上限。请先导出备份并整理旧对话。"
             return
         }
+        guard totalStoredUTF8Bytes + value.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            notice = "本机记录已接近文件容量上限。请先导出备份并整理旧对话。"
+            return
+        }
 
         if let memoryReply = handleMemoryCommand(value) {
             messages.append(ChatMessage(role: .user, content: value))
@@ -112,10 +116,12 @@ final class ConversationStore: ObservableObject {
             """
 
         let archiveCharactersAtGenerationStart = totalStoredCharacters
+        let archiveBytesAtGenerationStart = totalStoredUTF8Bytes
         let replyIndex = messages.count - 1
         generationTask = Task {
             var hitStorageLimit = false
             var generatedReplyCharacters = 0
+            var generatedReplyBytes = 0
             do {
                 try await engine.streamReply(
                     to: modelPrompt,
@@ -134,16 +140,27 @@ final class ConversationStore: ObservableObject {
                                 - archiveCharactersAtGenerationStart
                                 - generatedReplyCharacters
                         )
+                        let remainingArchiveBytes = max(
+                            0,
+                            ArchiveLimits.maximumTotalUTF8Bytes
+                                - archiveBytesAtGenerationStart
+                                - generatedReplyBytes
+                        )
                         let allowed = min(remainingRecord, remainingArchive)
-                        guard allowed > 0 else {
+                        let accepted = Self.boundedPrefix(
+                            chunk,
+                            maximumCharacters: allowed,
+                            maximumUTF8Bytes: remainingArchiveBytes
+                        )
+                        guard !accepted.isEmpty else {
                             hitStorageLimit = true
                             self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
                             self.generationTask?.cancel()
                             return
                         }
-                        let accepted = String(chunk.prefix(allowed))
                         self.messages[replyIndex].content += accepted
                         generatedReplyCharacters += accepted.count
+                        generatedReplyBytes += accepted.utf8.count
                         if accepted.count < chunk.count {
                             hitStorageLimit = true
                             self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
@@ -213,8 +230,9 @@ final class ConversationStore: ObservableObject {
             notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
             return notice
         }
-        guard totalStoredCharacters + value.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
-            notice = "本机记录已达到字符容量上限，请先导出备份并整理旧内容。"
+        guard totalStoredCharacters + value.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+              totalStoredUTF8Bytes + value.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            notice = "本机记录已达到字符或文件容量上限，请先导出备份并整理旧内容。"
             return notice
         }
         let memory = SadanMemory(content: value)
@@ -233,6 +251,31 @@ final class ConversationStore: ObservableObject {
     private var totalStoredCharacters: Int {
         messages.reduce(0) { $0 + $1.content.count }
             + memories.reduce(0) { $0 + $1.content.count }
+    }
+
+    private var totalStoredUTF8Bytes: Int {
+        messages.reduce(0) { $0 + $1.content.utf8.count }
+            + memories.reduce(0) { $0 + $1.content.utf8.count }
+    }
+
+    private static func boundedPrefix(
+        _ value: String,
+        maximumCharacters: Int,
+        maximumUTF8Bytes: Int
+    ) -> String {
+        guard maximumCharacters > 0, maximumUTF8Bytes > 0 else { return "" }
+        var result = ""
+        var characterCount = 0
+        var byteCount = 0
+        for character in value {
+            let characterBytes = String(character).utf8.count
+            guard characterCount < maximumCharacters,
+                  byteCount + characterBytes <= maximumUTF8Bytes else { break }
+            result.append(character)
+            characterCount += 1
+            byteCount += characterBytes
+        }
+        return result
     }
 
     private static func normalizedMemoryKey(_ value: String) -> String {
@@ -288,7 +331,9 @@ final class ConversationStore: ObservableObject {
                 return "记忆状态已变化，请重新尝试。"
             }
             let projectedTotal = totalStoredCharacters - match.content.count + replacement.count
-            guard projectedTotal + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
+            let projectedBytes = totalStoredUTF8Bytes - match.content.utf8.count + replacement.utf8.count
+            guard projectedTotal + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+                  projectedBytes + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
                 return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
             let previousMemory = memories[index]
@@ -472,6 +517,7 @@ final class ConversationStore: ObservableObject {
         persistenceTask = nil
         do {
             let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories))
+            guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.fileTooLarge }
             try data.write(to: fileURL, options: .atomic)
             // Re-apply protection after atomic replacement: the new inode must
             // retain the same at-rest protection as the previous archive.
@@ -499,7 +545,9 @@ private enum ArchiveLimits {
     static let maximumRecordCharacters = 100_000
     static let maximumMemoryCharacters = 4_000
     static let maximumTotalCharacters = 8_000_000
+    static let maximumTotalUTF8Bytes = 24 * 1_024 * 1_024
     static let commandReserveCharacters = 512
+    static let commandReserveUTF8Bytes = 2 * 1_024
 }
 
 private enum ArchiveError: LocalizedError {
