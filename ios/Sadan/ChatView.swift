@@ -111,8 +111,8 @@ struct ChatView: View {
                 .ignoresSafeArea()
             }
             .navigationTitle("Sadan")
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+             .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Menu {
                         Button("记忆", systemImage: "brain") { showingMemories = true }
                         Button("导出备份", systemImage: "square.and.arrow.up") { shareURL = store.exportArchive() }
@@ -176,8 +176,8 @@ struct ChatView: View {
             }
             .navigationTitle("Sadan 的记忆")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
+             .toolbar {
+                ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("完成") { showingMemories = false }
                 }
             }
