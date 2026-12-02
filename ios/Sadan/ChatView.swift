@@ -24,9 +24,12 @@ struct ChatView: View {
 
                 VStack(spacing: 0) {
                     ConversationMessagesView()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     ChatNoticeView()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolbar(.hidden, for: .navigationBar)
             .preferredColorScheme(.dark)
             .safeAreaInset(edge: .top, spacing: 0) {
