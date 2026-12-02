@@ -112,6 +112,7 @@ final class ConversationStore: ObservableObject {
         imageAnalysisStatus = "正在准备本地视觉模型……"
         imageAnalysisProgress = nil
         visionEngine.onStatusChange = { [weak self] status in
+            self?.imageAnalysisProgress = nil
             self?.imageAnalysisStatus = status
         }
         visionEngine.onProgressChange = { [weak self] progress, status in
