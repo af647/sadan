@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 import UIKit
 import PhotosUI
 import PDFKit
+import Vision
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
@@ -465,11 +466,16 @@ private struct ChatComposerView: View {
                 guard let item,
                       let data = try? await item.loadTransferable(type: Data.self),
                       let image = UIImage(data: data) else { return }
+                let recognizedText = await Self.recognizeText(in: image)
                 await MainActor.run {
                     selectedPhoto = image
-                    if !store.draft.contains("[已选择图片") {
-                        store.draft += (store.draft.isEmpty ? "" : "\n") + "[已选择图片；当前本地文本模型暂不支持图像识别]"
+                    let attachmentText: String
+                    if recognizedText.isEmpty {
+                        attachmentText = "我上传了一张图片。图片中的文字没有识别出来；请告诉我目前无法直接分析图像内容。"
+                    } else {
+                        attachmentText = "请阅读并分析这张图片中识别出的文字：\n\(recognizedText)"
                     }
+                    store.draft += (store.draft.isEmpty ? "" : "\n\n") + attachmentText
                 }
             }
         }
@@ -499,6 +505,25 @@ private struct ChatComposerView: View {
 
     private var sendIsDisabled: Bool {
         !store.isGenerating && !hasDraft
+    }
+
+    private static func recognizeText(in image: UIImage) async -> String {
+        guard let cgImage = image.cgImage else { return "" }
+        return await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            request.recognitionLanguages = ["zh-Hans", "en-US"]
+            do {
+                try VNImageRequestHandler(cgImage: cgImage).perform([request])
+                return (request.results ?? [])
+                    .compactMap { $0.topCandidates(1).first?.string }
+                    .joined(separator: "\n")
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } catch {
+                return ""
+            }
+        }.value
     }
 
     private func importTextDocument(_ result: Result<[URL], Error>) {
