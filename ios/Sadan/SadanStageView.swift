@@ -79,6 +79,8 @@ struct SadanStageView: UIViewRepresentable {
         weak var sceneView: SCNView?
         private var lastPan = CGPoint.zero
         private var cameraDistance: CGFloat = 6.4
+        private var leftEyeBase: SCNVector3?
+        private var rightEyeBase: SCNVector3?
 
         @objc func pan(_ gesture: UIPanGestureRecognizer) {
             guard let view = sceneView, let camera = view.scene?.rootNode.childNode(withName: "sadan-camera", recursively: true) else { return }
@@ -97,14 +99,18 @@ struct SadanStageView: UIViewRepresentable {
         }
 
         private func updateGaze(at point: CGPoint, in view: SCNView) {
-            guard let face = view.scene?.rootNode.childNode(withName: "sadan-face", recursively: true) else { return }
+            guard let scene = view.scene,
+                  let leftEye = scene.rootNode.childNode(withName: "sadan-eye-left", recursively: true),
+                  let rightEye = scene.rootNode.childNode(withName: "sadan-eye-right", recursively: true) else { return }
+            if leftEyeBase == nil { leftEyeBase = leftEye.position }
+            if rightEyeBase == nil { rightEyeBase = rightEye.position }
             let x = Float((point.x / max(view.bounds.width, 1) - 0.5) * 2)
             let y = Float((point.y / max(view.bounds.height, 1) - 0.5) * 2)
-            for name in ["sadan-eye-left", "sadan-eye-right"] {
-                guard let eye = face.childNode(withName: name, recursively: false) else { continue }
-                let baseX: Float = name == "sadan-eye-left" ? -0.145 : 0.145
-                let target = SCNVector3(baseX + x * 0.025, -0.015 - y * 0.018, 0.354)
-                eye.runAction(.move(to: target, duration: 0.09))
+            if let base = leftEyeBase {
+                leftEye.runAction(.move(to: SCNVector3(base.x + x * 0.025, base.y - y * 0.018, base.z), duration: 0.09))
+            }
+            if let base = rightEyeBase {
+                rightEye.runAction(.move(to: SCNVector3(base.x + x * 0.025, base.y - y * 0.018, base.z), duration: 0.09))
             }
         }
 
