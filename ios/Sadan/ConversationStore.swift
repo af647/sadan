@@ -217,9 +217,16 @@ final class ConversationStore: ObservableObject {
             notice = "本机记录已达到字符容量上限，请先导出备份并整理旧内容。"
             return notice
         }
-        memories.append(SadanMemory(content: value))
+        let memory = SadanMemory(content: value)
+        memories.append(memory)
+        guard persist() else {
+            let failureNotice = notice
+            memories.removeAll { $0.id == memory.id }
+            _ = persist()
+            notice = failureNotice
+            return notice
+        }
         notice = "已保存到本机记忆。"
-        persist()
         return notice
     }
 
@@ -284,9 +291,16 @@ final class ConversationStore: ObservableObject {
             guard projectedTotal + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
                 return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
+            let previousMemory = memories[index]
             memories[index].content = replacement
             memories[index].createdAt = Date()
-            guard persist() else { return notice }
+            guard persist() else {
+                let failureNotice = notice
+                memories[index] = previousMemory
+                _ = persist()
+                notice = failureNotice
+                return notice
+            }
             return "已更新这条本机记忆。"
         }
 
@@ -312,8 +326,17 @@ final class ConversationStore: ObservableObject {
             return "有 \(matches.count) 条记忆都包含这段内容。为了避免误删，请把要删除的那条记忆说得更具体一些。"
         }
 
-        memories.removeAll { $0.id == match.id }
-        guard persist() else { return notice }
+        guard let index = memories.firstIndex(where: { $0.id == match.id }) else {
+            return "记忆状态已变化，请重新尝试。"
+        }
+        memories.remove(at: index)
+        guard persist() else {
+            let failureNotice = notice
+            memories.insert(match, at: min(index, memories.count))
+            _ = persist()
+            notice = failureNotice
+            return notice
+        }
         return "已经从本机记忆中删除这条内容。"
     }
 
@@ -322,8 +345,15 @@ final class ConversationStore: ObservableObject {
             notice = "请等当前回复结束后再修改记忆。"
             return
         }
-        memories.removeAll { $0.id == id }
-        persist()
+        guard let index = memories.firstIndex(where: { $0.id == id }) else { return }
+        let removedMemory = memories.remove(at: index)
+        guard persist() else {
+            let failureNotice = notice
+            memories.insert(removedMemory, at: min(index, memories.count))
+            _ = persist()
+            notice = failureNotice
+            return
+        }
     }
 
     func exportArchive() -> URL? {
