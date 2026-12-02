@@ -70,7 +70,6 @@ jobs:
             -configuration Debug \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
-            -arch arm64 \
             -derivedDataPath build/DeviceDerivedData \
             -disableAutomaticPackageResolution \
             -skipPackagePluginValidation \
