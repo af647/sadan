@@ -27,6 +27,7 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var memories: [SadanMemory] = []
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
+    @Published private(set) var isAnalyzingImage = false
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
     private var engineObservation: AnyCancellable?
@@ -101,8 +102,12 @@ final class ConversationStore: ObservableObject {
     /// Runs image understanding locally after releasing the text model to reduce peak memory use.
     /// The caller should pass an app-owned, readable image file URL.
     func analyzeImage(at imageURL: URL, question: String) async throws -> String {
-        guard !isGenerating else { throw LocalVisionError.conversationBusy }
+        guard !isGenerating, !isAnalyzingImage else {
+            throw LocalVisionError.conversationBusy
+        }
         try Task.checkCancellation()
+        isAnalyzingImage = true
+        defer { isAnalyzingImage = false }
 
         let prompt = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "请用中文描述图片中的主要内容、细节和可见文字。"
