@@ -1,27 +1,42 @@
 import Foundation
+import Combine
 import MLXLLM
 import MLXLMCommon
 import MLXHuggingFace
 import HuggingFace
 import Tokenizers
 
+enum GenerationState: Equatable {
+    case idle
+    case generating
+    case stopping
+}
+
 @MainActor
 final class SessionLifecycle {
     let session: ChatSession
-    private(set) var synchronized = false
+    private var syncTask: Task<Void, Never>?
 
     init(session: ChatSession) { self.session = session }
 
     func synchronizeOnce() async {
-        guard !synchronized else { return }
-        synchronized = true
-        await session.synchronize()
+        if let syncTask {
+            await syncTask.value
+            return
+        }
+        let task = Task { [session] in
+            await session.synchronize()
+        }
+        syncTask = task
+        await task.value
     }
 }
 
 @MainActor
-final class LocalModelEngine {
+final class LocalModelEngine: ObservableObject {
     static let modelID = "iktino/Qwen3.5-4B-MLX-4bit-text"
+
+    @Published private(set) var generationState: GenerationState = .idle
 
     private var session: ChatSession?
     private var currentLifecycle: SessionLifecycle?
@@ -39,18 +54,33 @@ final class LocalModelEngine {
         turnsInSession = 0
     }
 
-    func requestStop(for generationID: UUID) throws {
-        if let activeGenerationID, activeGenerationID != generationID { return }
-        stopRequestedGenerationID = generationID
+    func beginGeneration(for generationID: UUID) {
+        guard generationState == .idle else { return }
+        activeGenerationID = generationID
+        stopRequestedGenerationID = nil
+        generationState = .generating
+    }
 
-        guard activeGenerationID == generationID,
-              currentLifecycleGenerationID == generationID,
+    func finishGeneration(for generationID: UUID) {
+        guard activeGenerationID == generationID else { return }
+        activeGenerationID = nil
+        stopRequestedGenerationID = nil
+        generationState = .idle
+    }
+
+    func requestStop(for generationID: UUID) throws {
+        guard activeGenerationID == generationID else { return }
+        stopRequestedGenerationID = generationID
+        generationState = .stopping
+
+        guard currentLifecycleGenerationID == generationID,
               let lifecycle = currentLifecycle else { return }
 
         do {
             try lifecycle.session.interrupt()
         } catch {
             stopRequestedGenerationID = nil
+            generationState = .generating
             throw error
         }
     }
@@ -62,12 +92,7 @@ final class LocalModelEngine {
         onModelReady: @MainActor () -> Void,
         onChunk: @MainActor (String) -> Void
     ) async throws {
-        if stopRequestedGenerationID != generationID { stopRequestedGenerationID = nil }
-        activeGenerationID = generationID
-        defer {
-            if activeGenerationID == generationID { activeGenerationID = nil }
-            if stopRequestedGenerationID == generationID { stopRequestedGenerationID = nil }
-        }
+        guard activeGenerationID == generationID else { return }
         var lifecycle: SessionLifecycle?
 
         do {
@@ -110,6 +135,7 @@ final class LocalModelEngine {
             }
 
             for try await chunk in session.streamResponse(to: prompt) {
+                if stopRequestedGenerationID == generationID { break }
                 onChunk(chunk)
             }
 

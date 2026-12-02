@@ -14,12 +14,6 @@ struct SadanMemory: Identifiable, Codable {
     var createdAt: Date = Date()
 }
 
-enum GenerationState: Equatable {
-    case idle
-    case generating
-    case stopping
-}
-
 struct LocalArchive: Codable {
     var messages: [ChatMessage]
     var memories: [SadanMemory]
@@ -31,13 +25,14 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var memories: [SadanMemory] = []
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
-    @Published private(set) var generationState: GenerationState = .idle
-    var isGenerating: Bool { generationState != .idle }
-
     private let engine = LocalModelEngine()
+    private var engineObservation: AnyCancellable?
     private var persistenceTask: Task<Void, Never>?
     private var generationTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
+
+    var generationState: GenerationState { engine.generationState }
+    var isGenerating: Bool { engine.generationState != .idle }
 
     private let fileURL: URL = {
         var root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -49,11 +44,16 @@ final class ConversationStore: ObservableObject {
         return root.appendingPathComponent("sadan-conversation.json")
     }()
 
-    init() { load() }
+    init() {
+        engineObservation = engine.objectWillChange.sink { [weak self] _ in
+            self?.objectWillChange.send()
+        }
+        load()
+    }
 
     func send() {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard generationState == .idle,
+        guard engine.generationState == .idle,
               currentGenerationID == nil,
               generationTask == nil else { return }
         guard !value.isEmpty else { return }
@@ -87,9 +87,9 @@ final class ConversationStore: ObservableObject {
         let replyID = UUID()
         messages.append(ChatMessage(id: replyID, role: .assistant, content: ""))
         draft = ""
-        generationState = .generating
         let generationID = UUID()
         currentGenerationID = generationID
+        engine.beginGeneration(for: generationID)
         let archiveCharactersAtStart = totalStoredCharacters
         let archiveBytesAtStart = totalStoredUTF8Bytes
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
@@ -233,18 +233,16 @@ final class ConversationStore: ObservableObject {
         guard currentGenerationID == generationID else { return }
         currentGenerationID = nil
         generationTask = nil
-        generationState = .idle
+        engine.finishGeneration(for: generationID)
         persist()
     }
 
     private func requestStopForStorageLimit(_ generationID: UUID) {
         guard currentGenerationID == generationID,
               generationState == .generating else { return }
-        generationState = .stopping
         do {
             try engine.requestStop(for: generationID)
         } catch {
-            generationState = .generating
             notice = "停止生成失败：\(error.localizedDescription)"
         }
     }
@@ -252,12 +250,10 @@ final class ConversationStore: ObservableObject {
     func stopGeneration() {
         guard generationState == .generating,
               let generationID = currentGenerationID else { return }
-        generationState = .stopping
         notice = "正在停止生成……"
         do {
             try engine.requestStop(for: generationID)
         } catch {
-            generationState = .generating
             notice = "停止生成失败，回复仍在继续：\(error.localizedDescription)"
         }
     }

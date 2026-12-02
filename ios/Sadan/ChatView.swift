@@ -242,16 +242,28 @@ private struct ChatComposerView: View {
     }
 
     private var sendButton: some View {
-        Button(action: sendOrStop) {
-            Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                .font(.headline)
-                .frame(width: 44, height: 44)
-                .background(Color.purple, in: Circle())
-                .foregroundStyle(.white)
+        VStack(spacing: 2) {
+            Button(action: sendOrStop) {
+                Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
+                    .font(.headline)
+                    .frame(width: 44, height: 44)
+                    .background(Color.purple, in: Circle())
+                    .foregroundStyle(.white)
+            }
+            .accessibilityLabel(
+                store.generationState == .stopping
+                    ? "正在停止"
+                    : (store.isGenerating ? "停止生成" : "发送消息")
+            )
+            .accessibilityHint(store.isGenerating ? "停止当前回复" : "发送输入的消息")
+            .disabled(store.generationState == .stopping || sendIsDisabled)
+
+            if store.generationState == .stopping {
+                Text("正在停止…")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
         }
-        .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
-        .accessibilityHint(store.isGenerating ? "停止当前回复" : "发送输入的消息")
-        .disabled(sendIsDisabled)
     }
 
     private var sendIsDisabled: Bool {
