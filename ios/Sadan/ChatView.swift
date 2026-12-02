@@ -99,11 +99,21 @@ private struct ChatHeaderView: View {
         .padding(.leading, 18)
         .padding(.trailing, 12)
         .frame(height: 54)
-        .background(.ultraThinMaterial)
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(red: 0.36, green: 0.25, blue: 0.52).opacity(0.12))
+        }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.white.opacity(0.12))
-                .frame(height: 0.5)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.22), Color.white.opacity(0.035)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(height: 0.7)
         }
     }
 }
@@ -287,12 +297,41 @@ private struct MessageBubbleView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .foregroundStyle(.white)
-        .background(
-            isUser
-                ? Color(red: 0.39, green: 0.22, blue: 0.72)
-                : Color.white.opacity(0.10),
-            in: bubbleShape
-        )
+        .background {
+            bubbleShape
+                .fill(.ultraThinMaterial)
+                .overlay {
+                    bubbleShape.fill(
+                        LinearGradient(
+                            colors: isUser
+                                ? [
+                                    Color(red: 0.48, green: 0.29, blue: 0.88).opacity(0.72),
+                                    Color(red: 0.27, green: 0.15, blue: 0.54).opacity(0.58)
+                                ]
+                                : [
+                                    Color.white.opacity(0.13),
+                                    Color(red: 0.52, green: 0.35, blue: 0.78).opacity(0.10)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+        }
+        .overlay {
+            bubbleShape.stroke(
+                LinearGradient(
+                    colors: [
+                        Color.white.opacity(isUser ? 0.30 : 0.22),
+                        Color.white.opacity(0.045)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                lineWidth: 0.8
+            )
+        }
+        .shadow(color: Color.black.opacity(0.16), radius: 12, x: 0, y: 6)
         .frame(maxWidth: 310, alignment: isUser ? .trailing : .leading)
     }
 
@@ -332,7 +371,18 @@ private struct ChatComposerView: View {
                 .tint(Color.white.opacity(0.9))
                 .padding(.horizontal, 17)
                 .padding(.vertical, 12)
-                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .background {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                                .fill(Color.white.opacity(0.075))
+                        }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.17), lineWidth: 0.8)
+                }
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
@@ -349,11 +399,21 @@ private struct ChatComposerView: View {
         .padding(.horizontal, 18)
         .padding(.top, 10)
         .padding(.bottom, 10)
-        .background(.ultraThinMaterial)
+        .background {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .overlay(Color(red: 0.30, green: 0.20, blue: 0.44).opacity(0.16))
+        }
         .overlay(alignment: .top) {
             Rectangle()
-                .fill(Color.white.opacity(0.12))
-                .frame(height: 0.5)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.20), Color.white.opacity(0.035)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                )
+                .frame(height: 0.7)
         }
     }
 
