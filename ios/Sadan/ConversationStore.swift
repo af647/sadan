@@ -38,6 +38,8 @@ final class ConversationStore: ObservableObject {
 
     var generationState: GenerationState { engine.generationState }
     var modelLoadingStatus: String? { engine.modelLoadingStatus }
+    var downloadProgress: Double { engine.downloadProgress }
+    var isDownloadingModel: Bool { engine.isDownloadingModel }
     var isGenerating: Bool { engine.generationState != .idle }
 
     private let fileURL: URL = {
