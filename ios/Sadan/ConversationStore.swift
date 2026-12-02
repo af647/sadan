@@ -6,7 +6,6 @@ struct ChatMessage: Identifiable, Codable {
     var id: UUID = UUID()
     var role: Role
     var content: String
-    var createdAt: Date = Date()
 }
 
 struct SadanMemory: Identifiable, Codable {
