@@ -484,7 +484,7 @@ private struct ChatComposerView: View {
                     }
                 } catch {
                     await MainActor.run {
-                        attachmentNotice = "图片暂时无法保存：\\(error.localizedDescription)"
+                        attachmentNotice = "图片暂时无法保存：\(error.localizedDescription)"
                     }
                 }
             }
@@ -564,9 +564,9 @@ private struct ChatComposerView: View {
                 let userQuestion = question.isEmpty ? "请描述这张图片。" : question
                 store.draft = """
                 我附带了一张图片。以下是 Sadan 在本机视觉模型对图片的分析：
-                \\(analysis)
+                \(analysis)
 
-                用户的问题：\\(userQuestion)
+                用户的问题：\(userQuestion)
                 """
                 selectedPhoto = nil
                 selectedPhotoURL = nil
