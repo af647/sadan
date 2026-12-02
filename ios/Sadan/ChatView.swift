@@ -2,6 +2,8 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+// Trigger the first automatic IPA build after enabling push workflows.
+
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
     @State private var showingMemories = false

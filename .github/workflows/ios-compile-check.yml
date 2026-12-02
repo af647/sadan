@@ -1,11 +1,14 @@
 name: Sadan iOS compile check
 
-# Manual only. Never compile or consume runner minutes without an explicit user command.
+# Automatically build on pushes to the native iOS development branch; manual dispatch remains available.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
 
 on:
+  push:
+    branches:
+      - "feature/native-ios-app"
   workflow_dispatch:
 
 permissions:
