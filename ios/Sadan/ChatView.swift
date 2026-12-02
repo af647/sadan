@@ -397,7 +397,7 @@ private struct ChatComposerView: View {
                         Circle()
                             .fill(sendIsDisabled
                                   ? Color(uiColor: .tertiaryLabel).opacity(0.48)
-                                  : Color(red: 0.10, green: 0.30, blue: 0.82))
+                                  : Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
                     }
                     .contentShape(Circle())
             }
