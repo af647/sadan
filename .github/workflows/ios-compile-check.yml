@@ -28,6 +28,9 @@ jobs:
         with:
           xcode-version: "26.6"
 
+      - name: Disable broken SwiftSyntax macro prebuilts
+        run: defaults write com.apple.dt.Xcode IDEPackageEnablePrebuilts -bool NO
+
       - name: Show toolchain
         run: |
           xcodebuild -version
