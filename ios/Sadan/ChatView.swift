@@ -408,20 +408,27 @@ private struct ChatComposerView: View {
                 .padding(.vertical, 7)
 
             Button(action: sendOrStop) {
-                Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(
-                        Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0)
-                            .opacity(sendIsDisabled ? 0.38 : 1),
-                        in: Circle()
-                    )
-                    .contentShape(Circle())
+                Group {
+                    if isAnalyzingImage {
+                        ProgressView()
+                            .tint(.white)
+                    } else {
+                        Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(.white)
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .background(
+                    Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0)
+                        .opacity(sendIsDisabled ? 0.38 : 1),
+                    in: Circle()
+                )
+                .contentShape(Circle())
             }
-            .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
+            .accessibilityLabel(isAnalyzingImage ? "正在分析图片" : (store.isGenerating ? "停止生成" : "发送消息"))
             .buttonStyle(SoftPressButtonStyle())
-            .disabled(store.generationState == .stopping || sendIsDisabled)
+            .disabled(store.generationState == .stopping || isAnalyzingImage || sendIsDisabled)
             .frame(width: 44, height: 44)
         }
         .padding(.leading, 8)
