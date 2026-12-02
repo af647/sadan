@@ -37,6 +37,7 @@ struct SadanStageView: UIViewRepresentable {
         @objc func pan(_ gesture: UIPanGestureRecognizer) {
             guard let view = sceneView, let camera = view.scene?.rootNode.childNode(withName: "sadan-camera", recursively: true) else { return }
             let point = gesture.translation(in: view)
+            updateGaze(at: gesture.location(in: view), in: view)
             if gesture.state == .began { lastPan = point }
             let dx = point.x - lastPan.x
             let dy = point.y - lastPan.y
@@ -44,6 +45,18 @@ struct SadanStageView: UIViewRepresentable {
             camera.eulerAngles.y += Float(dx) * 0.008
             camera.eulerAngles.x = min(max(camera.eulerAngles.x + Float(dy) * 0.005, -0.22), 0.22)
             if gesture.state == .ended || gesture.state == .cancelled { lastPan = .zero }
+        }
+
+        private func updateGaze(at point: CGPoint, in view: SCNView) {
+            guard let face = view.scene?.rootNode.childNode(withName: "sadan-face", recursively: true) else { return }
+            let x = Float((point.x / max(view.bounds.width, 1) - 0.5) * 2)
+            let y = Float((point.y / max(view.bounds.height, 1) - 0.5) * 2)
+            for name in ["sadan-eye-left", "sadan-eye-right"] {
+                guard let eye = face.childNode(withName: name, recursively: false) else { continue }
+                let baseX: Float = name == "sadan-eye-left" ? -0.145 : 0.145
+                let target = SCNVector3(baseX + x * 0.025, -0.015 - y * 0.018, 0.354)
+                eye.runAction(.move(to: target, duration: 0.09))
+            }
         }
 
         @objc func pinch(_ gesture: UIPinchGestureRecognizer) {
@@ -198,9 +211,19 @@ private enum SadanStageScene {
 
         for side: Float in [-1, 1] {
             let eye = sphere(radius: 0.035, color: UIColor(red: 0.10, green: 0.055, blue: 0.12, alpha: 1))
+            eye.name = side < 0 ? "sadan-eye-left" : "sadan-eye-right"
             eye.scale = SCNVector3(1, 1.45, 0.55)
             eye.position = SCNVector3(side * 0.145, -0.015, 0.354)
             face.addChildNode(eye)
+            eye.runAction(.repeatForever(.sequence([
+                .wait(duration: 2.8 + Double(side + 1) * 0.35),
+                .customAction(duration: 0.09) { node, elapsed in
+                    node.scale.y = 1.45 * (1 - Float(elapsed / 0.09) * 0.92)
+                },
+                .customAction(duration: 0.12) { node, elapsed in
+                    node.scale.y = 1.45 * (0.08 + Float(elapsed / 0.12) * 0.92)
+                }
+            ])), forKey: "idle-blink")
             let highlight = sphere(radius: 0.012, color: .white)
             highlight.position = SCNVector3(side * 0.145 - 0.008, -0.002, 0.373)
             face.addChildNode(highlight)
