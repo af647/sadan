@@ -231,7 +231,7 @@ final class ConversationStore: ObservableObject {
             }
             memories[index].content = replacement
             memories[index].createdAt = Date()
-            persist()
+            guard persist() else { return notice }
             return "已更新这条本机记忆。"
         }
 
@@ -258,7 +258,7 @@ final class ConversationStore: ObservableObject {
         }
 
         memories.removeAll { $0.id == match.id }
-        persist()
+        guard persist() else { return notice }
         return "已经从本机记忆中删除这条内容。"
     }
 
