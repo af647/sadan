@@ -1,4 +1,5 @@
 import Foundation
+import MLX
 import Combine
 import MLXLLM
 import MLXLMCommon
@@ -69,6 +70,9 @@ final class LocalModelEngine: ObservableObject {
         currentLifecycleGenerationID = nil
         modelContainer = nil
         turnsInSession = 0
+        // Model references are now released; return MLX's reusable GPU buffers
+        // before the vision model is admitted.
+        Memory.clearCache()
         modelLoadingStatus = nil
         downloadProgressTask?.cancel()
         downloadProgressTask = nil
