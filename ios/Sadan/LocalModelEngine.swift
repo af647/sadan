@@ -65,14 +65,17 @@ final class LocalModelEngine: ObservableObject {
     /// Call only while generation is idle; MLX model weights are resident while the container is retained.
     func releaseModelResources() {
         guard generationState == .idle else { return }
+        let hadModelResources = session != nil || currentLifecycle != nil || modelContainer != nil
         session = nil
         currentLifecycle = nil
         currentLifecycleGenerationID = nil
         modelContainer = nil
         turnsInSession = 0
-        // Model references are now released; return MLX's reusable GPU buffers
-        // before the vision model is admitted.
-        Memory.clearCache()
+        // Avoid clearing the process-wide MLX cache when no text model was loaded.
+        // When resources existed, release their references before returning reusable buffers.
+        if hadModelResources {
+            Memory.clearCache()
+        }
         modelLoadingStatus = nil
         downloadProgressTask?.cancel()
         downloadProgressTask = nil
