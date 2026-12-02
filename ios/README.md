@@ -45,5 +45,7 @@ Before release, verify on the target iPhone:
 - Sending an image calls the separate MLX Swift VLM engine, then passes its Chinese analysis into the existing text conversation. The selected image file is deleted after successful analysis.
 - The VLM candidate was reduced from Qwen2.5-VL 3B 4-bit to `mlx-community/Qwen2-VL-2B-Instruct-4bit` to reduce model memory and download requirements.
 - Before vision inference, the text model's session and container references are released. Before the next text message, the vision container is released. This is an explicit model handoff; actual memory reclamation still needs device measurement.
-- This is not yet build-verified. Confirm MLX Swift API compatibility, cancellation behavior, temporary-file cleanup on failure, memory pressure, and image-question quality on iPhone 15 Pro before treating it as release-ready.
+- Image inference now rejects missing files and files larger than 15 MB, caps the prompt at 2,000 characters, checks task cancellation during generation, and reports empty model responses explicitly.
+- The composer can cancel an in-flight image analysis; on cancellation the selected image and draft remain available for retry. A successful analysis is forwarded into the normal text chat and then the temporary image is deleted.
+- This is not yet build-verified. Confirm MLX Swift API compatibility, cancellation responsiveness while the model is loading, temporary-file cleanup on failure or app termination, memory pressure, and image-question quality on iPhone 15 Pro before treating it as release-ready.
 - No build or deployment has been started.
