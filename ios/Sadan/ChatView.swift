@@ -325,6 +325,10 @@ private struct MemoriesView: View {
                 .disabled(
                     memoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 )
+
+            Text(store.notice)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         } header: {
             Text("添加一条记忆")
         } footer: {
@@ -348,8 +352,10 @@ private struct MemoriesView: View {
     }
 
     private func saveMemory() {
-        store.addMemory(memoryDraft)
-        memoryDraft = ""
+        let result = store.addMemory(memoryDraft)
+        if result == "已保存到本机记忆。" {
+            memoryDraft = ""
+        }
     }
 
     private func deleteMemories(at offsets: IndexSet) {
