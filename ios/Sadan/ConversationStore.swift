@@ -200,7 +200,7 @@ final class ConversationStore: ObservableObject {
             notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
             return notice
         }
-        guard totalStoredCharacters + value.count <= ArchiveLimits.maximumTotalCharacters else {
+        guard totalStoredCharacters + value.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
             notice = "本机记录已达到字符容量上限，请先导出备份并整理旧内容。"
             return notice
         }
@@ -268,7 +268,7 @@ final class ConversationStore: ObservableObject {
                 return "记忆状态已变化，请重新尝试。"
             }
             let projectedTotal = totalStoredCharacters - match.content.count + replacement.count
-            guard projectedTotal <= ArchiveLimits.maximumTotalCharacters else {
+            guard projectedTotal + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
                 return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
             memories[index].content = replacement
@@ -452,6 +452,7 @@ private enum ArchiveLimits {
     static let maximumRecordCharacters = 100_000
     static let maximumMemoryCharacters = 4_000
     static let maximumTotalCharacters = 8_000_000
+    static let commandReserveCharacters = 512
 }
 
 private enum ArchiveError: LocalizedError {
