@@ -8,11 +8,11 @@ enum SadanMood {
     case neutral, happy, shy, curious, sleepy, sad
 
     static func infer(from text: String) -> SadanMood {
-        if ["哈哈", "开心", "喜欢", "太好了", "嘿嘿"].contains(where: text.contains) { return .happy }
-        if ["害羞", "脸红", "不好意思"].contains(where: text.contains) { return .shy }
-        if ["为什么", "真的吗", "怎么回事", "好奇"].contains(where: text.contains) { return .curious }
-        if ["困了", "睡觉", "晚安", "疲惫"].contains(where: text.contains) { return .sleepy }
-        if ["难过", "抱歉", "伤心"].contains(where: text.contains) { return .sad }
+        if ["哈哈", "开心", "喜欢", "太好了", "嘿嘿"].contains(where: { text.contains($0) }) { return .happy }
+        if ["害羞", "脸红", "不好意思"].contains(where: { text.contains($0) }) { return .shy }
+        if ["为什么", "真的吗", "怎么回事", "好奇"].contains(where: { text.contains($0) }) { return .curious }
+        if ["困了", "睡觉", "晚安", "疲惫"].contains(where: { text.contains($0) }) { return .sleepy }
+        if ["难过", "抱歉", "伤心"].contains(where: { text.contains($0) }) { return .sad }
         return .neutral
     }
 }
