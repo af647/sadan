@@ -59,8 +59,12 @@ final class LocalModelEngine: ObservableObject {
     private let maximumKVCacheTokens = 8_192
 
     func resetSession() {
+        let hadSession = session != nil
         session = nil
         turnsInSession = 0
+        if hadSession {
+            Memory.clearCache()
+        }
     }
 
     /// Releases every strong reference to the text model before an on-device vision model is loaded.
@@ -205,6 +209,8 @@ final class LocalModelEngine: ObservableObject {
             if turnsInSession >= maximumTurnsPerSession {
                 self.session = nil
                 turnsInSession = 0
+                // Drop reusable KV buffers when rotating the bounded chat session.
+                Memory.clearCache()
             }
             await releaseLifecycle(generationLifecycle, generationID: generationID)
         } catch {
@@ -213,14 +219,17 @@ final class LocalModelEngine: ObservableObject {
             if let lifecycle {
                 await releaseLifecycle(lifecycle, generationID: generationID)
             }
+            let hadSessionResources = session != nil || lifecycle != nil
             session = nil
             turnsInSession = 0
-            // A failed first load can leave temporary MLX buffers even though no
-            // ModelContainer was produced. Drop our references before clearing them.
             if modelContainer == nil, hasAllocatedModelResources {
+                // A failed first load can leave temporary MLX buffers without
+                // producing a ModelContainer. Clear only after releasing references.
                 currentLifecycle = nil
                 currentLifecycleGenerationID = nil
                 hasAllocatedModelResources = false
+            }
+            if hadSessionResources || modelContainer == nil {
                 Memory.clearCache()
             }
             throw error
