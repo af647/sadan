@@ -1,12 +1,18 @@
 name: Sadan iOS compile check
 
-# Keep compilation manual while the source and project configuration are being audited.
+# Run the device compile check on explicit manual dispatches and updates to the development branch.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/native-ios-app
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-compile-check.yml'
 
 permissions:
   contents: read
