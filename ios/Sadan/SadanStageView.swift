@@ -172,6 +172,35 @@ private enum SadanStageScene {
         haloNode.eulerAngles.x = .pi / 2
         scene.rootNode.addChildNode(haloNode)
 
+        // Production asset hook: place Sadan.usdz in the app bundle.
+        // The model should expose nodes named sadan-face, sadan-mouth,
+        // sadan-eye-left/right and optional sadan-hair-tail-left/right.
+        if let importedScene = SCNScene(named: "Sadan.usdz") {
+            let importedCharacter = SCNNode()
+            importedCharacter.name = "sadan-character"
+            importedScene.rootNode.childNodes.forEach {
+                importedCharacter.addChildNode($0.clone())
+            }
+            var boundsMin = SCNVector3Zero
+            var boundsMax = SCNVector3Zero
+            if importedCharacter.getBoundingBoxMin(&boundsMin, max: &boundsMax) {
+                let height = max(0.001, boundsMax.y - boundsMin.y)
+                let factor: Float = 2.65 / height
+                importedCharacter.scale = SCNVector3(factor, factor, factor)
+                importedCharacter.position = SCNVector3(
+                    -(boundsMin.x + boundsMax.x) * 0.5 * factor,
+                    -boundsMin.y * factor,
+                    -(boundsMin.z + boundsMax.z) * 0.5 * factor
+                )
+            }
+            scene.rootNode.addChildNode(importedCharacter)
+            importedCharacter.runAction(.repeatForever(.sequence([
+                .moveBy(x: 0, y: 0.018, z: 0, duration: 1.8),
+                .moveBy(x: 0, y: -0.018, z: 0, duration: 1.8)
+            ])))
+            return scene
+        }
+
         let character = SCNNode()
         character.name = "sadan-character"
         scene.rootNode.addChildNode(character)
