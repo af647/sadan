@@ -217,11 +217,11 @@ final class LocalModelEngine: ObservableObject {
         } catch {
             stopDownloadProgressMonitoring(completed: false)
             modelLoadingStatus = nil
+            let hadSessionResources = session != nil || lifecycle != nil
             if let activeLifecycle = lifecycle {
                 await releaseLifecycle(activeLifecycle, generationID: generationID)
             }
             lifecycle = nil
-            let hadSessionResources = session != nil || lifecycle != nil
             session = nil
             turnsInSession = 0
             if modelContainer == nil, hasAllocatedModelResources {
