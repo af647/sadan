@@ -110,7 +110,7 @@ final class LocalVisionEngine {
             let prepared = try await context.processor.prepare(input: input)
             return try MLXLMCommon.generate(
                 input: prepared,
-                parameters: GenerateParameters(temperature: 0.2, maxTokens: 768),
+                parameters: GenerateParameters(maxTokens: 768, temperature: 0.2),
                 context: context
             )
         }
