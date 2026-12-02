@@ -206,8 +206,10 @@ final class ConversationStore: ObservableObject {
     }
 
     @discardableResult
-    func addMemory(_ text: String) -> String {
+    func addMemory(_ text: String, reserving command: String? = nil) -> String {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let reservedCommandCharacters = command?.count ?? 0
+        let reservedCommandBytes = command?.utf8.count ?? 0
         guard !value.isEmpty else { return notice }
         guard !isGenerating else {
             notice = "请等当前回复结束后再修改记忆。"
@@ -230,8 +232,8 @@ final class ConversationStore: ObservableObject {
             notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
             return notice
         }
-        guard totalStoredCharacters + value.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
-              totalStoredUTF8Bytes + value.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+        guard totalStoredCharacters + value.count + reservedCommandCharacters + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+              totalStoredUTF8Bytes + value.utf8.count + reservedCommandBytes + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
             notice = "本机记录已达到字符或文件容量上限，请先导出备份并整理旧内容。"
             return notice
         }
@@ -292,7 +294,7 @@ final class ConversationStore: ObservableObject {
             let fact = String(message.dropFirst(prefix.count))
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !fact.isEmpty else { return "把要保存的内容告诉我，我再帮你记下来。" }
-            return addMemory(fact)
+            return addMemory(fact, reserving: message)
         }
 
         let updatePrefixes = ["更新记忆：", "更新记忆:"]
@@ -332,8 +334,8 @@ final class ConversationStore: ObservableObject {
             }
             let projectedTotal = totalStoredCharacters - match.content.count + replacement.count
             let projectedBytes = totalStoredUTF8Bytes - match.content.utf8.count + replacement.utf8.count
-            guard projectedTotal + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
-                  projectedBytes + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            guard projectedTotal + message.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+                  projectedBytes + message.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
                 return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
             let previousMemory = memories[index]
