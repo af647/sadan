@@ -28,6 +28,9 @@ targets:
   Sadan:
     type: application
     platform: iOS
+    info:
+      properties:
+        NSMotionUsageDescription: "Sadan 需要访问运动传感器以提供动态液态玻璃光影效果"
     sources:
       - path: Sadan
     dependencies:
