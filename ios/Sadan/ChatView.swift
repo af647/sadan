@@ -357,7 +357,7 @@ private struct ChatComposerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        HStack(alignment: .center, spacing: 10) {
             Menu {
                 Button(action: onImport) {
                     Label("导入备份", systemImage: "square.and.arrow.down")
@@ -367,24 +367,22 @@ private struct ChatComposerView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
             .accessibilityLabel("添加功能")
-            .padding(.leading, 0)
-            .padding(.bottom, 0)
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
-                .font(.system(size: 16))
+                .font(.system(size: 17, weight: .regular))
                 .lineSpacing(3)
                 .lineLimit(1...6)
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(.primary)
+                .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
                 .padding(.vertical, 8)
                 .frame(minHeight: 44, alignment: .center)
 
@@ -392,11 +390,11 @@ private struct ChatComposerView: View {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 40, height: 40)
+                    .frame(width: 42, height: 42)
                     .background {
                         Circle()
                             .fill(sendIsDisabled
-                                  ? Color(uiColor: .tertiaryLabel).opacity(0.48)
+                                  ? Color(uiColor: .tertiaryLabel).opacity(0.42)
                                   : Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
                     }
                     .contentShape(Circle())
@@ -405,27 +403,21 @@ private struct ChatComposerView: View {
             .buttonStyle(SoftPressButtonStyle())
             .disabled(store.generationState == .stopping || sendIsDisabled)
             .frame(width: 44, height: 44)
-            .padding(.trailing, 0)
-            .padding(.bottom, 0)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
         .background {
-            RoundedRectangle(cornerRadius: 30, style: .continuous)
-                .fill(.regularMaterial)
+            RoundedRectangle(cornerRadius: 29, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemBackground))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 30, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.025), lineWidth: 0.5)
+                    RoundedRectangle(cornerRadius: 29, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
                 }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
         .padding(.horizontal, 16)
         .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.bottom, 7)
         .background {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .bottom)
