@@ -50,6 +50,14 @@ final class ConversationStore: ObservableObject {
             notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
             return
         }
+        guard messages.count <= ArchiveLimits.maximumMessages - 2 else {
+            notice = "本机历史记录已达到 20,000 条上限。请先导出备份并整理旧对话。"
+            return
+        }
+        guard totalStoredCharacters + value.count <= ArchiveLimits.maximumTotalCharacters else {
+            notice = "本机历史记录已达到字符容量上限。请先导出备份并整理旧对话。"
+            return
+        }
 
         if let memoryReply = handleMemoryCommand(value) {
             messages.append(ChatMessage(role: .user, content: value))
@@ -104,6 +112,7 @@ final class ConversationStore: ObservableObject {
             """
 
         generationTask = Task {
+            var hitStorageLimit = false
             do {
                 try await engine.streamReply(
                     to: modelPrompt,
@@ -114,7 +123,23 @@ final class ConversationStore: ObservableObject {
                     onChunk: { [weak self] chunk in
                         guard let self,
                               let index = self.messages.firstIndex(where: { $0.id == replyID }) else { return }
-                        self.messages[index].content += chunk
+                        let currentReplyLength = self.messages[index].content.count
+                        let remainingRecord = max(0, ArchiveLimits.maximumRecordCharacters - currentReplyLength)
+                        let remainingArchive = max(0, ArchiveLimits.maximumTotalCharacters - self.totalStoredCharacters)
+                        let allowed = min(remainingRecord, remainingArchive)
+                        guard allowed > 0 else {
+                            hitStorageLimit = true
+                            self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
+                            self.generationTask?.cancel()
+                            return
+                        }
+                        let accepted = String(chunk.prefix(allowed))
+                        self.messages[index].content += accepted
+                        if accepted.count < chunk.count {
+                            hitStorageLimit = true
+                            self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
+                            self.generationTask?.cancel()
+                        }
                         self.schedulePersistence()
                     }
                 )
@@ -123,7 +148,9 @@ final class ConversationStore: ObservableObject {
                    messages[index].content.isEmpty {
                     messages[index].content = "模型没有生成文字，请再试一次。"
                 }
-                notice = Task.isCancelled ? "已停止生成。" : "本地模型已就绪。"
+                notice = hitStorageLimit
+                    ? "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
+                    : (Task.isCancelled ? "已停止生成。" : "本地模型已就绪。")
             } catch {
                 // A cancelled or failed stream may leave session state incomplete.
                 // Rebuild it from the persisted transcript on the next send.
@@ -136,7 +163,9 @@ final class ConversationStore: ObservableObject {
                 } else if let index = messages.firstIndex(where: { $0.id == replyID }) {
                     messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
                 }
-                notice = Task.isCancelled ? "已停止生成。" : "本地模型暂不可用。"
+                notice = hitStorageLimit
+                    ? "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
+                    : (Task.isCancelled ? "已停止生成。" : "本地模型暂不可用。")
             }
             isGenerating = false
             generationTask = nil
@@ -171,10 +200,19 @@ final class ConversationStore: ObservableObject {
             notice = "记忆已达到 500 条上限。请先检查并整理旧记忆。"
             return notice
         }
+        guard totalStoredCharacters + value.count <= ArchiveLimits.maximumTotalCharacters else {
+            notice = "本机记录已达到字符容量上限，请先导出备份并整理旧内容。"
+            return notice
+        }
         memories.append(SadanMemory(content: value))
         notice = "已保存到本机记忆。"
         persist()
         return notice
+    }
+
+    private var totalStoredCharacters: Int {
+        messages.reduce(0) { $0 + $1.content.count }
+            + memories.reduce(0) { $0 + $1.content.count }
     }
 
     private static func normalizedMemoryKey(_ value: String) -> String {
@@ -228,6 +266,10 @@ final class ConversationStore: ObservableObject {
             }
             guard let index = memories.firstIndex(where: { $0.id == match.id }) else {
                 return "记忆状态已变化，请重新尝试。"
+            }
+            let projectedTotal = totalStoredCharacters - match.content.count + replacement.count
+            guard projectedTotal <= ArchiveLimits.maximumTotalCharacters else {
+                return "更新后会超过本机记录容量上限，记忆没有更改。"
             }
             memories[index].content = replacement
             memories[index].createdAt = Date()
