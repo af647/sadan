@@ -56,13 +56,22 @@ jobs:
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
 
-      - name: Resolve Swift packages
+      - name: Restore committed Swift package lockfile
+        run: |
+          set -euo pipefail
+          LOCKFILE="ios/Sadan.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved"
+          mkdir -p "$(dirname "$LOCKFILE")"
+          test -s ios/Package.resolved
+          cp ios/Package.resolved "$LOCKFILE"
+
+      - name: Resolve only the pinned Swift packages
         run: |
           set -o pipefail
           xcodebuild -resolvePackageDependencies \
             -project ios/Sadan.xcodeproj \
             -scheme Sadan \
-            -derivedDataPath build/DeviceDerivedData
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution
 
       - name: Compile for iOS device arm64 (no signing, no IPA)
         run: |
