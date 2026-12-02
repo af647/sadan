@@ -35,10 +35,6 @@ final class MotionManager: ObservableObject {
         tiltX = 0
         tiltY = 0
     }
-
-    deinit {
-        manager.stopDeviceMotionUpdates()
-    }
 }
 
 struct LiquidGlassModifier<S: InsettableShape>: ViewModifier {
