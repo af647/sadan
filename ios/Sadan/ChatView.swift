@@ -81,6 +81,10 @@ struct ChatView: View {
             .sheet(item: $shareArchive) { archive in
                 ShareSheet(items: [archive.url])
             }
+            .background {
+                Color(red: 0.018, green: 0.012, blue: 0.045)
+                    .ignoresSafeArea()
+            }
         }
     }
 
