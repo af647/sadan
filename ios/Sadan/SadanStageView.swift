@@ -19,6 +19,7 @@ enum SadanMood {
 
 struct SadanStageView: UIViewRepresentable {
     var mood: SadanMood = .neutral
+    var isSpeaking: Bool = false
 
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
@@ -60,6 +61,16 @@ struct SadanStageView: UIViewRepresentable {
         }
         face.runAction(.rotateTo(x: 0, y: 0, z: CGFloat(tilt), duration: 0.24), forKey: "mood")
         mouth.scale = mouthScale
+        if isSpeaking {
+            if mouth.action(forKey: "speech-motion") == nil {
+                let open = SCNAction.scale(to: 1.0, duration: 0.10)
+                let close = SCNAction.scale(to: 0.55, duration: 0.13)
+                mouth.runAction(.repeatForever(.sequence([open, close])), forKey: "speech-motion")
+            }
+        } else {
+            mouth.removeAction(forKey: "speech-motion")
+            mouth.scale = mouthScale
+        }
     }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
