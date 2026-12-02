@@ -12,39 +12,15 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ZStack {
                 LinearGradient(
                     colors: [
                         Color(red: 0.025, green: 0.015, blue: 0.055),
-                        Color(red: 0.105, green: 0.035, blue: 0.175),
+                        Color(red: 0.075, green: 0.025, blue: 0.13),
                         Color(red: 0.025, green: 0.015, blue: 0.060)
                     ],
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-
-                RadialGradient(
-                    colors: [Color(red: 0.34, green: 0.12, blue: 0.62).opacity(0.30), .clear],
-                    center: .topLeading,
-                    startRadius: 4,
-                    endRadius: 390
-                )
-
-                RadialGradient(
-                    colors: [Color(red: 0.25, green: 0.10, blue: 0.52).opacity(0.24), .clear],
-                    center: .bottomTrailing,
-                    startRadius: 10,
-                    endRadius: 430
-                )
-
-                RadialGradient(
-                    colors: [Color(red: 0.18, green: 0.08, blue: 0.38).opacity(0.16), .clear],
-                    center: .center,
-                    startRadius: 0,
-                    endRadius: 520
-                )
-
-                }
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -90,8 +66,15 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
         }
-        .environmentObject(motion)
-        .onAppear { motion.start() }
+        .task {
+            do {
+                try await Task.sleep(for: .seconds(1))
+            } catch {
+                return
+            }
+            guard !Task.isCancelled else { return }
+            motion.start()
+        }
         .onDisappear { motion.stop() }
     }
 
@@ -291,20 +274,11 @@ private struct ModelLoadingCard: View {
 }
 
 private struct MessageBubbleView: View {
-    @EnvironmentObject private var motion: MotionManager
     let message: ChatMessage
     let showsCursor: Bool
     private var isUser: Bool { message.role == .user }
-    private var bubbleShape: UnevenRoundedRectangle {
-        UnevenRoundedRectangle(
-            cornerRadii: .init(
-                topLeading: 24,
-                bottomLeading: isUser ? 24 : 8,
-                bottomTrailing: isUser ? 8 : 24,
-                topTrailing: 24
-            ),
-            style: .continuous
-        )
+    private var bubbleShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: 22, style: .continuous)
     }
 
     var body: some View {
@@ -321,23 +295,12 @@ private struct MessageBubbleView: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .foregroundStyle(.white)
-        .background {
-            if isUser {
-                bubbleShape.fill(
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.48, green: 0.27, blue: 0.88),
-                            Color(red: 0.30, green: 0.13, blue: 0.62)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            } else {
-                bubbleShape.fill(.ultraThinMaterial)
-            }
-        }
-        .modifier(LiquidGlassModifier(shape: bubbleShape, tiltX: motion.tiltX, tiltY: motion.tiltY))
+        .background(
+            isUser
+                ? Color(red: 0.39, green: 0.22, blue: 0.72)
+                : Color.white.opacity(0.10),
+            in: bubbleShape
+        )
         .frame(maxWidth: 310, alignment: isUser ? .trailing : .leading)
     }
 
@@ -365,7 +328,6 @@ private struct ChatNoticeView: View {
 
 private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
-    @EnvironmentObject private var motion: MotionManager
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
@@ -378,48 +340,14 @@ private struct ChatComposerView: View {
                 .tint(Color.white.opacity(0.9))
                 .padding(.horizontal, 17)
                 .padding(.vertical, 12)
-                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
-                .modifier(LiquidGlassModifier(shape: RoundedRectangle(cornerRadius: 28, style: .continuous), tiltX: motion.tiltX, tiltY: motion.tiltY))
+                .background(Color.white.opacity(0.10), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 48, height: 48)
-                    .background {
-                        ZStack {
-                            Capsule().fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(red: 0.67, green: 0.48, blue: 1.0),
-                                        Color(red: 0.40, green: 0.22, blue: 0.88),
-                                        Color(red: 0.22, green: 0.18, blue: 0.62)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
-                            Capsule().fill(
-                                RadialGradient(
-                                    colors: [.white.opacity(0.42), .white.opacity(0.04), .clear],
-                                    center: .topLeading,
-                                    startRadius: 1,
-                                    endRadius: 42
-                                )
-                            )
-                            Capsule().strokeBorder(
-                                LinearGradient(
-                                    colors: [.white.opacity(0.72), .white.opacity(0.08), .white.opacity(0.28)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ),
-                                lineWidth: 0.8
-                            )
-                            Capsule().inset(by: 2).stroke(.white.opacity(0.12), lineWidth: 0.7)
-                        }
-                    }
-                    .modifier(LiquidGlassModifier(shape: Capsule(), tiltX: motion.tiltX, tiltY: motion.tiltY))
-                    .shadow(color: Color.purple.opacity(0.34), radius: 12, x: 0, y: 5)
+                    .background(Capsule().fill(Color(red: 0.43, green: 0.27, blue: 0.78)))
                     .contentShape(Capsule())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
