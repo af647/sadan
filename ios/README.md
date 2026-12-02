@@ -1,50 +1,38 @@
 # Sadan iOS
 
-Native SwiftUI app for iPhone. Deployment target: iOS 17 (compatible target for the user's iOS 18.7.2 device; device verification remains required).
+Native SwiftUI chat app for iPhone. Deployment target: iOS 17.
 
-## Runtime architecture
+## Runtime
 
-- `SadanCore`: core runtime identity and decision priorities, separated from conversational style.
-- `SadanPersonality`: natural Chinese voice and relationship style.
-- `LocalModelEngine`: MLX-backed local model session; no hosted inference endpoint is configured.
-- `ConversationStore`: local transcript persistence, streaming UI updates, explicit memory commands, backup import/export.
-- `MemoryRetriever`: deterministic local relevance ranking. It selects a small set of memories per turn without a second model call.
+- `SadanApp.swift` — app entry point and lifecycle persistence.
+- `ChatView.swift` — minimal dark/purple chat interface, memory controls, and JSON backup UI.
+- `ConversationStore.swift` — local messages, generation lifecycle, memory commands, persistence, and backup validation.
+- `LocalModelEngine.swift` — MLX model loading and streaming generation.
+- `MemoryRetriever.swift` — deterministic on-device memory relevance ranking.
+- `SadanCore.swift` and `Personality.swift` — model instructions and conversational style.
 
 ## Model
 
-Current candidate: `iktino/Qwen3.5-4B-MLX-4bit-text` (Qwen3.5 4B, 4-bit MLX, text-only). The first download requires internet access and approximately 2.4 GB. Once downloaded, inference is intended to run offline. Model weights are fetched from Hugging Face; conversation prompts are passed to the on-device model runtime, not a hosted inference API.
+Current candidate: `iktino/Qwen3.5-4B-MLX-4bit-text`, approximately 2.4 GB. The first download requires internet access. Inference is intended to run locally afterward; no hosted inference endpoint or API key is configured.
 
-This model is a candidate, not yet a validated winner. The app has not been benchmarked on the target iPhone 15 Pro. First-token latency, complete response time, memory pressure, thermal behavior, and long-context quality must be measured on-device.
+This model has not yet been benchmarked on the target iPhone. Model loading, first-token latency, response time, memory pressure, thermal behavior, long-context quality, and airplane-mode inference still require real-device validation.
 
-## Local data and memory
+## Data
 
-Conversation and memory data are stored in the app's Application Support directory as `sadan-conversation.json`.
+Messages and memories are stored in `sadan-conversation.json` in the app's Application Support directory. The app supports explicit memory commands and manual JSON backup/import. Imported archives are size- and record-validated before replacing local data.
 
-- `记住：...` and `请记住：...` save explicit memories locally.
-- `忘记：...` removes matching local memories.
-- Individual memories can also be deleted from the memory sheet.
-- JSON archive export/import supports manual backup and restore.
+## Project configuration
 
-## Build
+Generate the Xcode project from `project.yml` using XcodeGen. The canonical dependency lockfile is `Package.resolved`. The unsigned iOS compile workflow is manual-only and must not be triggered without the user's explicit instruction. No IPA packaging workflow is maintained.
 
-The Xcode project is generated from `project.yml` using XcodeGen. The canonical Swift dependency lockfile is tracked at `ios/Package.resolved`; CI copies it into the generated Xcode project's shared workspace location before resolving packages, and disables automatic package re-resolution. Update the lockfile only through an intentional dependency-resolution change, then review every direct and transitive pin. GitHub Actions includes a manual-only unsigned iOS device compile check and a separate manual-only unsigned IPA packaging workflow. Neither workflow runs automatically on commits or pull requests. The IPA workflow is not invoked during static audits.
+## Device acceptance
 
-## Device acceptance tests
+Before release, verify on the target iPhone:
 
-The app is not release-ready until tested on the target iPhone (iPhone 15 Pro, iOS 18.7.2):
-
-1. Cold model download, model load, and first-token latency.
-2. Warm first-token latency and complete response time for Chinese prompts.
-3. Long conversation restoration after force quit and relaunch.
-4. Memory retrieval relevance and explicit memory deletion.
+1. First model download and model load.
+2. First-token and full-response latency in Chinese.
+3. Conversation restoration after force quit and relaunch.
+4. Memory retrieval and explicit deletion.
 5. Sustained generation, thermal throttling, and peak memory.
-6. Airplane-mode inference after the first model download.
-7. Export/import round-trip and app reinstall behavior.
-
-Do not treat simulator timings or third-party benchmark numbers as device validation.
-
-
-## Interface
-
-- The iOS app is intentionally chat-only: no 2D/3D character, avatar stage, character asset, or character animation is included.
-- The home screen keeps the minimal dark/purple SwiftUI chat interface, local conversation history, local memory controls, and JSON backup import/export.
+6. Offline inference after the model has downloaded.
+7. Backup export/import round-trip.
