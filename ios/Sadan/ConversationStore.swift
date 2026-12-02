@@ -54,7 +54,7 @@ final class ConversationStore: ObservableObject {
             notice = "本机历史记录已达到 20,000 条上限。请先导出备份并整理旧对话。"
             return
         }
-        guard totalStoredCharacters + value.count <= ArchiveLimits.maximumTotalCharacters else {
+        guard totalStoredCharacters + value.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters else {
             notice = "本机历史记录已达到字符容量上限。请先导出备份并整理旧对话。"
             return
         }
@@ -111,8 +111,11 @@ final class ConversationStore: ObservableObject {
             \(value)
             """
 
+        let archiveCharactersAtGenerationStart = totalStoredCharacters
+        let replyIndex = messages.count - 1
         generationTask = Task {
             var hitStorageLimit = false
+            var generatedReplyCharacters = 0
             do {
                 try await engine.streamReply(
                     to: modelPrompt,
@@ -122,10 +125,15 @@ final class ConversationStore: ObservableObject {
                     },
                     onChunk: { [weak self] chunk in
                         guard let self,
-                              let index = self.messages.firstIndex(where: { $0.id == replyID }) else { return }
-                        let currentReplyLength = self.messages[index].content.count
-                        let remainingRecord = max(0, ArchiveLimits.maximumRecordCharacters - currentReplyLength)
-                        let remainingArchive = max(0, ArchiveLimits.maximumTotalCharacters - self.totalStoredCharacters)
+                              self.messages.indices.contains(replyIndex),
+                              self.messages[replyIndex].id == replyID else { return }
+                        let remainingRecord = max(0, ArchiveLimits.maximumRecordCharacters - generatedReplyCharacters)
+                        let remainingArchive = max(
+                            0,
+                            ArchiveLimits.maximumTotalCharacters
+                                - archiveCharactersAtGenerationStart
+                                - generatedReplyCharacters
+                        )
                         let allowed = min(remainingRecord, remainingArchive)
                         guard allowed > 0 else {
                             hitStorageLimit = true
@@ -134,7 +142,8 @@ final class ConversationStore: ObservableObject {
                             return
                         }
                         let accepted = String(chunk.prefix(allowed))
-                        self.messages[index].content += accepted
+                        self.messages[replyIndex].content += accepted
+                        generatedReplyCharacters += accepted.count
                         if accepted.count < chunk.count {
                             hitStorageLimit = true
                             self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
@@ -154,7 +163,7 @@ final class ConversationStore: ObservableObject {
             } catch {
                 // A cancelled or failed stream may leave session state incomplete.
                 // Rebuild it from the persisted transcript on the next send.
-                engine.resetSession()
+                await engine.resetAfterInterruptedGeneration()
                 if Task.isCancelled {
                     if let index = messages.firstIndex(where: { $0.id == replyID }),
                        messages[index].content.isEmpty {
@@ -183,6 +192,10 @@ final class ConversationStore: ObservableObject {
     func addMemory(_ text: String) -> String {
         let value = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty else { return notice }
+        guard !isGenerating else {
+            notice = "请等当前回复结束后再修改记忆。"
+            return notice
+        }
         guard value.count <= ArchiveLimits.maximumMemoryCharacters else {
             notice = "单条记忆不能超过 4,000 个字符。"
             return notice
@@ -305,6 +318,10 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMemory(id: UUID) {
+        guard !isGenerating else {
+            notice = "请等当前回复结束后再修改记忆。"
+            return
+        }
         memories.removeAll { $0.id == id }
         persist()
     }
