@@ -36,3 +36,14 @@ Before release, verify on the target iPhone:
 5. Sustained generation, thermal throttling, and peak memory.
 6. Offline inference after the model has downloaded.
 7. Backup export/import round-trip.
+
+
+## Local image understanding (in progress)
+
+- The text-only chat model remains unchanged.
+- A separate MLX Swift VLM engine is being added with `MLXVLM`.
+- Candidate model: `mlx-community/Qwen2.5-VL-3B-Instruct-4bit` (about 3.07 GB of model weights on Hugging Face).
+- The VLM is loaded on demand and kept separate from the text model to avoid increasing normal text-chat startup cost.
+- Image OCR via Apple Vision remains a lightweight fallback for extracting visible text.
+- The VLM path is not yet wired into `ConversationStore.send()` or the attachment UI. It must not be presented as user-ready until image persistence, attachment-to-message plumbing, cancellation, memory pressure handling, and on-device iPhone 15 Pro tests are complete.
+- Do not load the text and vision models simultaneously by default; unload/release one before loading the other unless device testing proves the memory budget safe.
