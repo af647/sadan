@@ -254,7 +254,7 @@ private struct ModelLoadingCard: View {
                             .font(.subheadline.weight(.semibold))
                             .foregroundStyle(.white)
                         Spacer(minLength: 8)
-                        Text("\\(Int((progress * 100).rounded()))%")
+                        Text("\(Int((progress * 100).rounded()))%")
                             .font(.subheadline.monospacedDigit().weight(.semibold))
                             .foregroundStyle(.white)
                     }
