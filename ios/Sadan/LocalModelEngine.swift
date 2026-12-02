@@ -224,9 +224,11 @@ enum LocalModelError: LocalizedError {
 private func huggingFaceModelCacheSize() -> Int64 {
     let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first
         ?? URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true)
+    // Count only this model's Hugging Face repository cache, not unrelated models.
     let cacheDirectory = caches
         .appendingPathComponent("huggingface", isDirectory: true)
         .appendingPathComponent("hub", isDirectory: true)
+        .appendingPathComponent("models--iktino--Qwen3.5-4B-MLX-4bit-text", isDirectory: true)
 
     guard let enumerator = FileManager.default.enumerator(
         at: cacheDirectory,
