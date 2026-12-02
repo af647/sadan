@@ -31,8 +31,10 @@ final class MotionManager: ObservableObject {
     }
 
     func stop() {
-        guard manager.isDeviceMotionActive else { return }
-        manager.stopDeviceMotionUpdates()
+        if manager.isDeviceMotionActive {
+            manager.stopDeviceMotionUpdates()
+        }
+        // Reset even if Core Motion has already stopped (for example after an interruption).
         tiltX = 0
         tiltY = 0
     }
