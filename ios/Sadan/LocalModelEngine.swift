@@ -73,6 +73,7 @@ final class LocalModelEngine: ObservableObject {
         stopRequestedGenerationID = generationID
         generationState = .stopping
 
+        // During model download there is no lifecycle to interrupt; streamReply consumes the stop request at its next checkpoint.
         guard currentLifecycleGenerationID == generationID,
               let lifecycle = currentLifecycle else { return }
 
