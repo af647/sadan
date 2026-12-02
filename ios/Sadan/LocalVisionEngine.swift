@@ -24,6 +24,12 @@ final class LocalVisionEngine {
               FileManager.default.fileExists(atPath: imageURL.path) else {
             throw LocalVisionError.invalidImage
         }
+        let fileAttributes = try FileManager.default.attributesOfItem(atPath: imageURL.path)
+        let fileSize = (fileAttributes[.size] as? NSNumber)?.intValue ?? 0
+        guard fileSize > 0, fileSize <= 15 * 1024 * 1024 else {
+            throw LocalVisionError.imageTooLarge
+        }
+        let safePrompt = String(prompt.prefix(2_000))
         let container: ModelContainer
         if let modelContainer {
             container = modelContainer
@@ -42,7 +48,7 @@ final class LocalVisionEngine {
 
         try Task.checkCancellation()
         let input = UserInput(
-            prompt: prompt,
+            prompt: safePrompt,
             images: [.url(imageURL)],
             processing: .init(resize: .init(width: 1024, height: 1024))
         )
@@ -72,6 +78,7 @@ final class LocalVisionEngine {
 enum LocalVisionError: LocalizedError {
     case invalidImage
     case emptyResponse
+    case imageTooLarge
 
     var errorDescription: String? {
         switch self {
@@ -79,6 +86,8 @@ enum LocalVisionError: LocalizedError {
             return "找不到图片文件，可能已被移除。请重新选择图片。"
         case .emptyResponse:
             return "视觉模型没有返回内容，请重试。"
+        case .imageTooLarge:
+            return "图片文件过大。请重新选择图片，应用会自动压缩后再分析。"
         }
     }
 }
