@@ -12,6 +12,7 @@ final class LocalVisionEngine {
     static let modelID = "mlx-community/Qwen2-VL-2B-Instruct-4bit"
 
     private var modelContainer: ModelContainer?
+    private var hasAllocatedModelResources = false
     private(set) var isLoading = false
     private var activeLoadID: UUID?
     var onStatusChange: ((String) -> Void)?
@@ -19,7 +20,9 @@ final class LocalVisionEngine {
 
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
+        guard hasAllocatedModelResources else { return }
         modelContainer = nil
+        hasAllocatedModelResources = false
         // Clear only after dropping the container; active model arrays remain owned
         // by any outstanding references and are not forcibly invalidated.
         Memory.clearCache()
@@ -45,6 +48,9 @@ final class LocalVisionEngine {
             onStatusChange?("正在下载并加载本地视觉模型，首次使用需要下载模型文件……")
             let loadID = UUID()
             activeLoadID = loadID
+            // Even a failed or cancelled load may have populated MLX buffers.
+            // Keep the cleanup obligation until unload() runs on every exit path.
+            hasAllocatedModelResources = true
             defer {
                 isLoading = false
                 if activeLoadID == loadID { activeLoadID = nil }
