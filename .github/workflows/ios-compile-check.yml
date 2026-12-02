@@ -1,6 +1,6 @@
 name: Sadan iOS compile check
 
-# Serialize simulator builds without cancelling a running compile.
+# Serialize device builds without cancelling a running compile.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 jobs:
-  compile-ios-simulator:
+  compile-ios-device:
     runs-on: macos-26-intel
     timeout-minutes: 75
     steps:
@@ -46,7 +46,9 @@ jobs:
           swift --version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          brew install xcodegen
+          xcodegen --version
 
       - name: Generate Xcode project
         run: cd ios && xcodegen generate
@@ -56,17 +58,21 @@ jobs:
           set -o pipefail
           xcodebuild -resolvePackageDependencies \
             -project ios/Sadan.xcodeproj \
-            -scheme Sadan
+            -scheme Sadan \
+            -derivedDataPath build/DeviceDerivedData
 
-      - name: Compile for iOS Simulator (no signing, no IPA)
+      - name: Compile for iOS device arm64 (no signing, no IPA)
         run: |
           set -o pipefail
           xcodebuild \
             -project ios/Sadan.xcodeproj \
             -scheme Sadan \
             -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/SimulatorDerivedData \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -arch arm64 \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution \
             -skipPackagePluginValidation \
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
