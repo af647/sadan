@@ -12,6 +12,23 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                HStack {
+                    Text("Sadan")
+                        .font(.headline.weight(.semibold))
+                    Spacer()
+                    Menu {
+                        Button("记忆", systemImage: "brain") { showingMemories = true }
+                        Button("导出备份", systemImage: "square.and.arrow.up") { shareURL = store.exportArchive() }
+                        Button("导入备份", systemImage: "square.and.arrow.down") { showingImporter = true }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").font(.title3)
+                    }
+                    .accessibilityLabel("更多操作")
+                }
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 6)
+
                 if store.messages.isEmpty {
                     Spacer(minLength: 28)
                     VStack(spacing: 12) {
@@ -110,14 +127,7 @@ struct ChatView: View {
                 )
                 .ignoresSafeArea()
             }
-            .navigationTitle("Sadan")
-            .toolbar {
-                ChatActionsToolbar(
-                    onMemories: { showingMemories = true },
-                    onExport: { shareURL = store.exportArchive() },
-                    onImport: { showingImporter = true }
-                )
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: $showingMemories) { memoriesSheet }
             .fileImporter(isPresented: $showingImporter, allowedContentTypes: [.json]) { result in
                 if case .success(let url) = result { store.importArchive(from: url) }
@@ -138,7 +148,15 @@ struct ChatView: View {
 
     private var memoriesSheet: some View {
         NavigationStack {
-            List {
+            VStack(spacing: 0) {
+                HStack {
+                    Text("Sadan 的记忆")
+                        .font(.headline.weight(.semibold))
+                    Spacer()
+                    Button("完成") { showingMemories = false }
+                }
+                .padding()
+                List {
                 Section {
                     TextField("例如：我喜欢……", text: $memoryDraft, axis: .vertical)
                         .lineLimit(1...4)
@@ -169,12 +187,9 @@ struct ChatView: View {
                         }
                     }
                 }
+                }
             }
-            .navigationTitle("Sadan 的记忆")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                DoneToolbar { showingMemories = false }
-            }
+            .toolbar(.hidden, for: .navigationBar)
         }
     }
 }
@@ -189,33 +204,4 @@ private struct ShareSheet: UIViewControllerRepresentable {
 
 extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
-}
-
-
-private struct ChatActionsToolbar: ToolbarContent {
-    let onMemories: () -> Void
-    let onExport: () -> Void
-    let onImport: () -> Void
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Menu {
-                Button("记忆", systemImage: "brain", action: onMemories)
-                Button("导出备份", systemImage: "square.and.arrow.up", action: onExport)
-                Button("导入备份", systemImage: "square.and.arrow.down", action: onImport)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-            }
-        }
-    }
-}
-
-private struct DoneToolbar: ToolbarContent {
-    let action: () -> Void
-
-    var body: some ToolbarContent {
-        ToolbarItem(placement: .topBarTrailing) {
-            Button("完成", action: action)
-        }
-    }
 }
