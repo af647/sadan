@@ -20,6 +20,16 @@ final class LocalModelEngine {
         turnsInSession = 0
     }
 
+    func resetAfterInterruptedGeneration() async {
+        // MLX ChatSession is single-task-at-a-time. Wait for its cancelled
+        // generation and GPU work to finish before releasing the session.
+        if let session {
+            await session.synchronize()
+        }
+        self.session = nil
+        turnsInSession = 0
+    }
+
     func streamReply(
         to prompt: String,
         restoring history: [ChatMessage],
