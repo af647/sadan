@@ -33,7 +33,7 @@ final class ConversationStore: ObservableObject {
     private var generationTask: Task<Void, Never>?
 
     private let fileURL: URL = {
-        let root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        var root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         // Keep private conversation data out of automatic iCloud device backups.
         var protection = URLResourceValues()
