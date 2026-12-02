@@ -621,7 +621,17 @@ private struct ChatComposerView: View {
                 guard document.pageCount <= 200 else {
                     throw NSError(domain: "SadanAttachment", code: 5, userInfo: [NSLocalizedDescriptionKey: "PDF 超过 200 页，请先拆分文件。"])
                 }
-                extracted = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
+                var pageText: [String] = []
+                var extractedCharacters = 0
+                for pageIndex in 0..<document.pageCount {
+                    guard let text = document.page(at: pageIndex)?.string else { continue }
+                    extractedCharacters += text.count
+                    guard extractedCharacters <= 12_000 else {
+                        throw NSError(domain: "SadanAttachment", code: 3, userInfo: [NSLocalizedDescriptionKey: "文件文字超过 12,000 字，请先精简文件。"])
+                    }
+                    pageText.append(text)
+                }
+                extracted = pageText.joined(separator: "\n")
             } else {
                 extracted = try String(contentsOf: url, encoding: .utf8)
             }
