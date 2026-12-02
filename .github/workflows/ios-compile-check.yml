@@ -6,11 +6,7 @@ concurrency:
   cancel-in-progress: true
 
 on:
-  push:
-    branches: [main, "feature/**"]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-compile-check.yml"
+  # Compile only after the source audit is ready, via manual dispatch or PR.
   pull_request:
     branches: [main]
     paths:
