@@ -1,4 +1,5 @@
 import Foundation
+import MLX
 import MLXLMCommon
 import MLXHuggingFace
 import MLXVLM
@@ -19,6 +20,9 @@ final class LocalVisionEngine {
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
         modelContainer = nil
+        // Clear only after dropping the container; active model arrays remain owned
+        // by any outstanding references and are not forcibly invalidated.
+        Memory.clearCache()
     }
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
