@@ -23,33 +23,38 @@ struct ChatView: View {
                 .ignoresSafeArea()
 
                 RadialGradient(
-                    colors: [Color.purple.opacity(0.22), .clear],
-                    center: .topTrailing,
-                    startRadius: 8,
-                    endRadius: 440
+                    colors: [Color(red: 0.34, green: 0.12, blue: 0.62).opacity(0.30), .clear],
+                    center: .topLeading,
+                    startRadius: 4,
+                    endRadius: 390
+                )
+                .ignoresSafeArea()
+
+                RadialGradient(
+                    colors: [Color(red: 0.25, green: 0.10, blue: 0.52).opacity(0.24), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 10,
+                    endRadius: 430
+                )
+                .ignoresSafeArea()
+
+                RadialGradient(
+                    colors: [Color(red: 0.18, green: 0.08, blue: 0.38).opacity(0.16), .clear],
+                    center: .center,
+                    startRadius: 0,
+                    endRadius: 520
                 )
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
+                    ChatHeaderView {
+                        showingMemories = true
+                    }
                     ConversationMessagesView()
                     ChatNoticeView()
                 }
             }
-            .navigationTitle("Sadan")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showingMemories = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("记忆与设置")
-                }
-            }
-            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
-            .toolbarBackground(.visible, for: .navigationBar)
-            .toolbarColorScheme(.dark, for: .navigationBar)
+            .toolbar(.hidden, for: .navigationBar)
             .preferredColorScheme(.dark)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ChatComposerView()
@@ -87,6 +92,46 @@ struct ChatView: View {
     private func exportArchive() {
         guard let url = store.exportArchive() else { return }
         shareArchive = ShareableArchive(url: url)
+    }
+}
+
+private struct ChatHeaderView: View {
+    let onSettings: () -> Void
+
+    var body: some View {
+        HStack {
+            Spacer(minLength: 44)
+            Text("Sadan")
+                .font(.system(size: 19, weight: .semibold, design: .rounded))
+                .tracking(0.2)
+                .foregroundStyle(.white)
+            Spacer()
+            Button(action: onSettings) {
+                Image(systemName: "slider.horizontal.3")
+                    .font(.system(size: 18, weight: .regular))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+            }
+            .accessibilityLabel("记忆与设置")
+        }
+        .padding(.leading, 18)
+        .padding(.trailing, 12)
+        .frame(height: 54)
+        .background(.ultraThinMaterial)
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 0.5)
+        }
+    }
+}
+
+private struct SoftPressButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed ? 0.9 : 1.0)
+            .animation(.spring(response: 0.28, dampingFraction: 0.58), value: configuration.isPressed)
     }
 }
 
@@ -199,10 +244,10 @@ private struct ModelLoadingCard: View {
             }
         }
         .padding(14)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(Color.white.opacity(0.16), lineWidth: 0.7)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
         }
         .frame(maxWidth: 300, alignment: .leading)
         .accessibilityElement(children: .combine)
@@ -213,7 +258,7 @@ private struct MessageBubbleView: View {
     let message: ChatMessage
     let showsCursor: Bool
     private var isUser: Bool { message.role == .user }
-    private let bubbleShape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+    private let bubbleShape = RoundedRectangle(cornerRadius: 24, style: .continuous)
 
     var body: some View {
         Group {
@@ -242,15 +287,12 @@ private struct MessageBubbleView: View {
                     )
                 )
                 .overlay {
-                    bubbleShape.stroke(Color.white.opacity(0.20), lineWidth: 0.7)
+                    bubbleShape.stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                 }
             } else {
                 bubbleShape.fill(.ultraThinMaterial)
                     .overlay {
-                        bubbleShape.fill(Color.purple.opacity(0.055))
-                    }
-                    .overlay {
-                        bubbleShape.stroke(Color.purple.opacity(0.22), lineWidth: 0.8)
+                        bubbleShape.stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                     }
             }
         }
@@ -290,41 +332,46 @@ private struct ChatComposerView: View {
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(Color.purple.opacity(0.95))
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .background(.regularMaterial, in: Capsule())
+                .tint(Color.white.opacity(0.9))
+                .padding(.horizontal, 17)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                 .overlay {
-                    Capsule()
-                        .stroke(Color.white.opacity(0.18), lineWidth: 0.8)
+                    RoundedRectangle(cornerRadius: 28, style: .continuous)
+                        .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
                 }
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 48, height: 48)
                     .background(
                         LinearGradient(
-                            colors: [Color(red: 0.55, green: 0.30, blue: 0.95), Color(red: 0.31, green: 0.14, blue: 0.68)],
+                            colors: [Color(red: 0.43, green: 0.30, blue: 0.95), Color(red: 0.25, green: 0.28, blue: 0.78)],
                             startPoint: .topLeading,
                             endPoint: .bottomTrailing
                         ),
-                        in: Circle()
+                        in: Capsule()
                     )
                     .overlay {
-                        Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8)
+                        Capsule().stroke(Color.white.opacity(0.16), lineWidth: 0.5)
                     }
-                    .shadow(color: Color.purple.opacity(0.34), radius: 9, y: 3)
-                    .contentShape(Circle())
+                    .contentShape(Capsule())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
+            .buttonStyle(SoftPressButtonStyle())
             .disabled(store.generationState == .stopping || sendIsDisabled)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 18)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
         .background(.ultraThinMaterial)
+        .overlay(alignment: .top) {
+            Rectangle()
+                .fill(Color.white.opacity(0.12))
+                .frame(height: 0.5)
+        }
     }
 
     private var sendIsDisabled: Bool {
