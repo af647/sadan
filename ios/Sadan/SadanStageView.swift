@@ -4,7 +4,22 @@ import UIKit
 
 /// Native SceneKit companion stage. The procedural figure is a temporary rig
 /// placeholder; the final Sadan appearance will be supplied by the production model.
+enum SadanMood {
+    case neutral, happy, shy, curious, sleepy, sad
+
+    static func infer(from text: String) -> SadanMood {
+        if ["哈哈", "开心", "喜欢", "太好了", "嘿嘿"].contains(where: text.contains) { return .happy }
+        if ["害羞", "脸红", "不好意思"].contains(where: text.contains) { return .shy }
+        if ["为什么", "真的吗", "怎么回事", "好奇"].contains(where: text.contains) { return .curious }
+        if ["困了", "睡觉", "晚安", "疲惫"].contains(where: text.contains) { return .sleepy }
+        if ["难过", "抱歉", "伤心"].contains(where: text.contains) { return .sad }
+        return .neutral
+    }
+}
+
 struct SadanStageView: UIViewRepresentable {
+    var mood: SadanMood = .neutral
+
     func makeUIView(context: Context) -> SCNView {
         let view = SCNView()
         view.scene = SadanStageScene.makeScene()
@@ -25,7 +40,23 @@ struct SadanStageView: UIViewRepresentable {
         return view
     }
 
-    func updateUIView(_ uiView: SCNView, context: Context) {}
+    func updateUIView(_ uiView: SCNView, context: Context) {
+        guard let character = uiView.scene?.rootNode.childNode(withName: "sadan-character", recursively: true),
+              let face = character.childNode(withName: "sadan-face", recursively: true),
+              let mouth = character.childNode(withName: "sadan-mouth", recursively: true) else { return }
+        let tilt: Float
+        let mouthScale: SCNVector3
+        switch mood {
+        case .neutral: tilt = 0; mouthScale = SCNVector3(1.5, 0.55, 0.45)
+        case .happy: tilt = -0.055; mouthScale = SCNVector3(1.8, 0.85, 0.5)
+        case .shy: tilt = 0.12; mouthScale = SCNVector3(1.1, 0.48, 0.45)
+        case .curious: tilt = -0.10; mouthScale = SCNVector3(1.2, 0.75, 0.5)
+        case .sleepy: tilt = 0.08; mouthScale = SCNVector3(1.3, 0.35, 0.45)
+        case .sad: tilt = 0.10; mouthScale = SCNVector3(1.0, 0.4, 0.45)
+        }
+        face.runAction(.rotateTo(x: 0, y: 0, z: CGFloat(tilt), duration: 0.24), forKey: "mood")
+        mouth.scale = mouthScale
+    }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
