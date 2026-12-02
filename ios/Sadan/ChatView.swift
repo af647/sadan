@@ -3,7 +3,6 @@ import UniformTypeIdentifiers
 import UIKit
 import PhotosUI
 import PDFKit
-import Vision
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
@@ -358,6 +357,8 @@ private struct ChatComposerView: View {
     @State private var showingDocumentPicker = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var selectedPhoto: UIImage?
+    @State private var selectedPhotoURL: URL?
+    @State private var isAnalyzingImage = false
     @State private var attachmentNotice: String?
 
     private var hasDraft: Bool {
@@ -442,12 +443,13 @@ private struct ChatComposerView: View {
                         .scaledToFill()
                         .frame(width: 42, height: 42)
                         .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    Text("已选图片（当前本地模型暂不支持图像识别）")
+                    Text("发送后由本地视觉模型分析")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                         .lineLimit(2)
                     Button {
                         self.selectedPhoto = nil
+                        selectedPhotoURL = nil
                         selectedPhotoItem = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
@@ -465,17 +467,25 @@ private struct ChatComposerView: View {
             Task {
                 guard let item,
                       let data = try? await item.loadTransferable(type: Data.self),
-                      let image = UIImage(data: data) else { return }
-                let recognizedText = await Self.recognizeText(in: image)
-                await MainActor.run {
-                    selectedPhoto = image
-                    let attachmentText: String
-                    if recognizedText.isEmpty {
-                        attachmentText = "我上传了一张图片。图片中的文字没有识别出来；请告诉我目前无法直接分析图像内容。"
-                    } else {
-                        attachmentText = "请阅读并分析这张图片中识别出的文字：\n\(recognizedText)"
+                      let image = UIImage(data: data),
+                      let jpeg = image.jpegData(compressionQuality: 0.88) else { return }
+                do {
+                    let directory = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("SadanAttachments", isDirectory: true)
+                    try FileManager.default.createDirectory(
+                        at: directory,
+                        withIntermediateDirectories: true
+                    )
+                    let imageURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
+                    try jpeg.write(to: imageURL, options: .atomic)
+                    await MainActor.run {
+                        selectedPhoto = image
+                        selectedPhotoURL = imageURL
                     }
-                    store.draft += (store.draft.isEmpty ? "" : "\n\n") + attachmentText
+                } catch {
+                    await MainActor.run {
+                        attachmentNotice = "图片暂时无法保存：\\(error.localizedDescription)"
+                    }
                 }
             }
         }
@@ -504,7 +514,7 @@ private struct ChatComposerView: View {
     }
 
     private var sendIsDisabled: Bool {
-        !store.isGenerating && !hasDraft
+        !store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil
     }
 
     private static func recognizeText(in image: UIImage) async -> String {
@@ -555,9 +565,37 @@ private struct ChatComposerView: View {
     }
 
     private func sendMessage() {
-        guard !store.isGenerating, !sendIsDisabled else { return }
+        guard !store.isGenerating, !isAnalyzingImage,
+              hasDraft || selectedPhotoURL != nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
-        store.send()
+
+        guard let imageURL = selectedPhotoURL else {
+            store.send()
+            return
+        }
+
+        isAnalyzingImage = true
+        let question = store.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        Task {
+            defer { isAnalyzingImage = false }
+            do {
+                let analysis = try await store.analyzeImage(at: imageURL, question: question)
+                let userQuestion = question.isEmpty ? "请描述这张图片。" : question
+                store.draft = """
+                我附带了一张图片。以下是 Sadan 在本机视觉模型对图片的分析：
+                \\(analysis)
+
+                用户的问题：\\(userQuestion)
+                """
+                selectedPhoto = nil
+                selectedPhotoURL = nil
+                selectedPhotoItem = nil
+                try? FileManager.default.removeItem(at: imageURL)
+                store.send()
+            } catch {
+                attachmentNotice = error.localizedDescription
+            }
+        }
     }
 
     private func sendOrStop() {
