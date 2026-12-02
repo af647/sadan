@@ -154,7 +154,7 @@ final class LocalModelEngine: ObservableObject {
                     modelContainer = loaded
                     stopDownloadProgressMonitoring(completed: true)
                 } catch {
-                    if modelLoadTask === loadTask { modelLoadTask = nil }
+                    modelLoadTask = nil
                     throw error
                 }
             } else {
