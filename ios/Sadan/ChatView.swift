@@ -360,6 +360,7 @@ private struct ChatComposerView: View {
     @State private var selectedPhoto: UIImage?
     @State private var selectedPhotoURL: URL?
     @State private var isAnalyzingImage = false
+    @State private var imageAnalysisTask: Task<Void, Never>?
     @State private var attachmentNotice: String?
 
     private var hasDraft: Bool {
@@ -410,8 +411,9 @@ private struct ChatComposerView: View {
             Button(action: sendOrStop) {
                 Group {
                     if isAnalyzingImage {
-                        ProgressView()
-                            .tint(.white)
+                        Image(systemName: "stop.fill")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(.white)
                     } else {
                         Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                             .font(.system(size: 18, weight: .semibold))
@@ -426,9 +428,9 @@ private struct ChatComposerView: View {
                 )
                 .contentShape(Circle())
             }
-            .accessibilityLabel(isAnalyzingImage ? "正在分析图片" : (store.isGenerating ? "停止生成" : "发送消息"))
+            .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
             .buttonStyle(SoftPressButtonStyle())
-            .disabled(store.generationState == .stopping || isAnalyzingImage || sendIsDisabled)
+            .disabled(store.generationState == .stopping || sendIsDisabled)
             .frame(width: 44, height: 44)
         }
         .padding(.leading, 8)
@@ -587,10 +589,14 @@ private struct ChatComposerView: View {
 
         isAnalyzingImage = true
         let question = store.draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        Task {
-            defer { isAnalyzingImage = false }
+        imageAnalysisTask = Task {
+            defer {
+                isAnalyzingImage = false
+                imageAnalysisTask = nil
+            }
             do {
                 let analysis = try await store.analyzeImage(at: imageURL, question: question)
+                try Task.checkCancellation()
                 let userQuestion = question.isEmpty ? "请描述这张图片。" : question
                 store.draft = """
                 我附带了一张图片。以下是 Sadan 在本机视觉模型对图片的分析：
@@ -603,6 +609,8 @@ private struct ChatComposerView: View {
                 selectedPhotoItem = nil
                 try? FileManager.default.removeItem(at: imageURL)
                 store.send()
+            } catch is CancellationError {
+                // Keep the selected image and draft so the user can retry.
             } catch {
                 attachmentNotice = error.localizedDescription
             }
@@ -610,7 +618,9 @@ private struct ChatComposerView: View {
     }
 
     private func sendOrStop() {
-        if store.isGenerating {
+        if isAnalyzingImage {
+            imageAnalysisTask?.cancel()
+        } else if store.isGenerating {
             store.stopGeneration()
         } else {
             sendMessage()
