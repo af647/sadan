@@ -1,8 +1,10 @@
-__pycache__/
-*.py[cod]
-.venv/
-venv/
-.env
-*.db
-*.sqlite3
+# Xcode / SwiftPM
 .DS_Store
+DerivedData/
+build/
+.swiftpm/
+*.xcuserstate
+*.xcuserdatad/
+xcuserdata/
+*.ipa
+*.app
