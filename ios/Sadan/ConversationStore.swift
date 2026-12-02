@@ -198,6 +198,7 @@ final class ConversationStore: ObservableObject {
         let generationID = UUID()
         currentGenerationID = generationID
         engine.beginGeneration(for: generationID)
+        startPersistenceTimer(for: generationID)
         let archiveCharactersAtStart = totalStoredCharacters
         let archiveBytesAtStart = totalStoredUTF8Bytes
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
@@ -304,7 +305,6 @@ final class ConversationStore: ObservableObject {
                         self.notice = "本机历史记录容量已满，正在停止生成；请先导出备份并整理旧对话。"
                         self.requestStopForStorageLimit(generationID)
                     }
-                    self.schedulePersistence()
                 }
             )
 
@@ -737,11 +737,6 @@ final class ConversationStore: ObservableObject {
         return result
     }
 
-    /// Streaming chunks publish immutable snapshots; the 2-second timer
-    /// controls when pending disk I/O starts.
-    private func schedulePersistence() {
-        offerLatestSnapshotForStreaming()
-    }
 }
 
 private enum ArchiveLimits {
