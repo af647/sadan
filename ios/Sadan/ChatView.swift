@@ -357,7 +357,7 @@ private struct ChatComposerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 10) {
             Menu {
                 Button(action: onImport) {
                     Label("导入备份", systemImage: "square.and.arrow.down")
@@ -367,7 +367,7 @@ private struct ChatComposerView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 22, weight: .regular))
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Circle())
@@ -383,20 +383,19 @@ private struct ChatComposerView: View {
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
                 .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                .padding(.vertical, 8)
                 .frame(minHeight: 44, alignment: .center)
+                .padding(.vertical, 7)
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 42, height: 42)
-                    .background {
-                        Circle()
-                            .fill(sendIsDisabled
-                                  ? Color(uiColor: .tertiaryLabel).opacity(0.42)
-                                  : Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                    }
+                    .frame(width: 44, height: 44)
+                    .background(
+                        Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0)
+                            .opacity(sendIsDisabled ? 0.38 : 1),
+                        in: Circle()
+                    )
                     .contentShape(Circle())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
@@ -404,15 +403,16 @@ private struct ChatComposerView: View {
             .disabled(store.generationState == .stopping || sendIsDisabled)
             .frame(width: 44, height: 44)
         }
-        .padding(.horizontal, 9)
+        .padding(.leading, 8)
+        .padding(.trailing, 7)
         .padding(.vertical, 6)
         .background {
-            RoundedRectangle(cornerRadius: 29, style: .continuous)
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemBackground))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 29, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.055), lineWidth: 0.8)
-                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 28, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.035), lineWidth: 0.7)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
         .padding(.horizontal, 16)
