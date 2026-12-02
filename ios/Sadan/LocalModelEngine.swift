@@ -60,6 +60,22 @@ final class LocalModelEngine: ObservableObject {
         turnsInSession = 0
     }
 
+    /// Releases every strong reference to the text model before an on-device vision model is loaded.
+    /// Call only while generation is idle; MLX model weights are resident while the container is retained.
+    func releaseModelResources() {
+        guard generationState == .idle else { return }
+        session = nil
+        currentLifecycle = nil
+        currentLifecycleGenerationID = nil
+        modelContainer = nil
+        turnsInSession = 0
+        modelLoadingStatus = nil
+        downloadProgressTask?.cancel()
+        downloadProgressTask = nil
+        isDownloadingModel = false
+        downloadProgress = 0
+    }
+
     func beginGeneration(for generationID: UUID) {
         guard generationState == .idle else { return }
         activeGenerationID = generationID
