@@ -27,7 +27,7 @@ Conversation and memory data are stored in the app's Application Support directo
 
 ## Build
 
-The Xcode project is generated from `project.yml` using XcodeGen. GitHub Actions uses a macOS 15 runner to build an unsigned iPhone IPA. An unsigned IPA must still be signed with a valid Apple development certificate before installation.
+The Xcode project is generated from `project.yml` using XcodeGen. GitHub Actions currently runs an unsigned iOS Simulator compile check only. It does not create an IPA; device packaging will be a separate final step after compilation and model validation.
 
 ## Device acceptance tests
 
@@ -42,3 +42,21 @@ The app is not release-ready until tested on the target iPhone (iPhone 15 Pro, i
 7. Export/import round-trip and app reinstall behavior.
 
 Do not treat simulator timings or third-party benchmark numbers as device validation.
+
+## Interactive 3D companion
+
+- `SadanStageView` hosts the real-time SceneKit stage in the SwiftUI home screen.
+- Drag to rotate the camera, pinch to zoom, and tap the character for a touch reaction.
+- Eye gaze follows the active touch point; idle blinking and gentle breathing are procedural.
+- The latest assistant reply is mapped locally to a small expression state (happy, shy, curious, sleepy, sad, neutral). This is a lightweight keyword bridge, not a claim of semantic facial animation.
+
+### Production character asset
+
+The stage first looks for `Sadan.usdz` in the app bundle. If it is absent, it displays a temporary procedural placeholder. The production model should provide named nodes:
+
+- `sadan-face`
+- `sadan-mouth`
+- `sadan-eye-left` and `sadan-eye-right`
+- optional `sadan-hair-tail-left` and `sadan-hair-tail-right`
+
+The previous V11 GLB was audited and rejected as a production base: it has segmented low-detail geometry, no skinning, no facial morph targets, and no texture maps. The V12 brief requires a genuine high-fidelity rebuild with a deforming humanoid rig, facial blendshapes, PBR textures, and editable source. Do not relabel a cosmetic revision as V12. A Blender-capable modeling environment is required for that work.
