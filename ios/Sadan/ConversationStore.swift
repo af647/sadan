@@ -14,6 +14,12 @@ struct SadanMemory: Identifiable, Codable {
     var createdAt: Date = Date()
 }
 
+enum GenerationState: Equatable {
+    case idle
+    case generating
+    case stopping
+}
+
 struct LocalArchive: Codable {
     var messages: [ChatMessage]
     var memories: [SadanMemory]
@@ -25,11 +31,13 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var memories: [SadanMemory] = []
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
-    @Published private(set) var isGenerating = false
+    @Published private(set) var generationState: GenerationState = .idle
+    var isGenerating: Bool { generationState != .idle }
 
     private let engine = LocalModelEngine()
     private var persistenceTask: Task<Void, Never>?
     private var generationTask: Task<Void, Never>?
+    private var currentGenerationID: UUID?
 
     private let fileURL: URL = {
         var root = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -45,7 +53,10 @@ final class ConversationStore: ObservableObject {
 
     func send() {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, !isGenerating else { return }
+        guard generationState == .idle,
+              currentGenerationID == nil,
+              generationTask == nil else { return }
+        guard !value.isEmpty else { return }
         guard value.count <= ArchiveLimits.maximumInputCharacters else {
             notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
             return
@@ -70,22 +81,23 @@ final class ConversationStore: ObservableObject {
             persist()
             return
         }
+
         let userMessage = ChatMessage(role: .user, content: value)
         messages.append(userMessage)
         let replyID = UUID()
         messages.append(ChatMessage(id: replyID, role: .assistant, content: ""))
         draft = ""
-        isGenerating = true
+        generationState = .generating
+        let generationID = UUID()
+        currentGenerationID = generationID
+        let archiveCharactersAtStart = totalStoredCharacters
+        let archiveBytesAtStart = totalStoredUTF8Bytes
         notice = "正在准备本地模型。首次需要联网下载约 2.4 GB，之后可离线使用。"
         persist()
 
-        // Restore a bounded recent window on cold start; the live ChatSession
-        // maintains the current turn sequence after the model has loaded.
         let recentMessages = messages
             .filter { $0.id != replyID && $0.id != userMessage.id && !$0.content.isEmpty }
             .suffix(24)
-        // Bound cold-start/session-rollover context for predictable memory use
-        // on devices with limited unified memory.
         var remainingHistoryCharacters = 6_000
         var transcript: [ChatMessage] = []
         for var message in recentMessages.reversed() {
@@ -97,11 +109,8 @@ final class ConversationStore: ObservableObject {
             remainingHistoryCharacters -= message.content.count
         }
         transcript.reverse()
-        let memoryContext = MemoryRetriever.context(
-            from: memories,
-            for: value,
-            limit: 8
-        )
+
+        let memoryContext = MemoryRetriever.context(from: memories, for: value, limit: 8)
         let modelPrompt = memoryContext.isEmpty
             ? value
             : """
@@ -115,94 +124,142 @@ final class ConversationStore: ObservableObject {
             \(value)
             """
 
-        let archiveCharactersAtGenerationStart = totalStoredCharacters
-        let archiveBytesAtGenerationStart = totalStoredUTF8Bytes
-        let replyIndex = messages.count - 1
-        generationTask = Task {
-            var hitStorageLimit = false
-            var generatedReplyCharacters = 0
-            var generatedReplyBytes = 0
-            do {
-                try await engine.streamReply(
-                    to: modelPrompt,
-                    restoring: transcript,
-                    onModelReady: { [weak self] in
-                        self?.notice = "Sadan 已在本机运行，聊天内容不会发送到云端模型服务。"
-                    },
-                    onChunk: { [weak self] chunk in
-                        guard let self,
-                              self.messages.indices.contains(replyIndex),
-                              self.messages[replyIndex].id == replyID else { return }
-                        let remainingRecord = max(0, ArchiveLimits.maximumRecordCharacters - generatedReplyCharacters)
-                        let remainingArchive = max(
-                            0,
-                            ArchiveLimits.maximumTotalCharacters
-                                - archiveCharactersAtGenerationStart
-                                - generatedReplyCharacters
-                        )
-                        let remainingArchiveBytes = max(
-                            0,
-                            ArchiveLimits.maximumTotalUTF8Bytes
-                                - archiveBytesAtGenerationStart
-                                - generatedReplyBytes
-                        )
-                        let allowed = min(remainingRecord, remainingArchive)
-                        let accepted = Self.boundedPrefix(
-                            chunk,
-                            maximumCharacters: allowed,
-                            maximumUTF8Bytes: remainingArchiveBytes
-                        )
-                        guard !accepted.isEmpty else {
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runGeneration(
+                prompt: modelPrompt,
+                transcript: transcript,
+                replyID: replyID,
+                generationID: generationID,
+                archiveCharactersAtStart: archiveCharactersAtStart,
+                archiveBytesAtStart: archiveBytesAtStart
+            )
+        }
+    }
+
+    private func runGeneration(
+        prompt: String,
+        transcript: [ChatMessage],
+        replyID: UUID,
+        generationID: UUID,
+        archiveCharactersAtStart: Int,
+        archiveBytesAtStart: Int
+    ) async {
+        var hitStorageLimit = false
+        var generatedReplyCharacters = 0
+        var generatedReplyBytes = 0
+
+        do {
+            try await engine.streamReply(
+                to: prompt,
+                restoring: transcript,
+                generationID: generationID,
+                onModelReady: { [weak self] in
+                    guard let self, self.currentGenerationID == generationID else { return }
+                    self.notice = "Sadan 已在本机运行，聊天内容不会发送到云端模型服务。"
+                },
+                onChunk: { [weak self] chunk in
+                    guard let self,
+                          self.currentGenerationID == generationID,
+                          let index = self.messages.firstIndex(where: { $0.id == replyID }) else { return }
+
+                    let remainingRecord = max(0, ArchiveLimits.maximumRecordCharacters - generatedReplyCharacters)
+                    let remainingArchive = max(
+                        0,
+                        ArchiveLimits.maximumTotalCharacters - archiveCharactersAtStart - generatedReplyCharacters
+                    )
+                    let remainingArchiveBytes = max(
+                        0,
+                        ArchiveLimits.maximumTotalUTF8Bytes - archiveBytesAtStart - generatedReplyBytes
+                    )
+                    let accepted = Self.boundedPrefix(
+                        chunk,
+                        maximumCharacters: min(remainingRecord, remainingArchive),
+                        maximumUTF8Bytes: remainingArchiveBytes
+                    )
+
+                    guard !accepted.isEmpty else {
+                        if !hitStorageLimit {
                             hitStorageLimit = true
-                            self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
-                            self.generationTask?.cancel()
-                            return
+                            self.notice = "本机历史记录容量已满，正在停止生成；请先导出备份并整理旧对话。"
+                            self.requestStopForStorageLimit(generationID)
                         }
-                        self.messages[replyIndex].content += accepted
-                        generatedReplyCharacters += accepted.count
-                        generatedReplyBytes += accepted.utf8.count
-                        if accepted.count < chunk.count {
-                            hitStorageLimit = true
-                            self.notice = "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
-                            self.generationTask?.cancel()
-                        }
-                        self.schedulePersistence()
+                        return
                     }
-                )
-                if !Task.isCancelled,
-                   let index = messages.firstIndex(where: { $0.id == replyID }),
+
+                    self.messages[index].content += accepted
+                    generatedReplyCharacters += accepted.count
+                    generatedReplyBytes += accepted.utf8.count
+
+                    if accepted.count < chunk.count, !hitStorageLimit {
+                        hitStorageLimit = true
+                        self.notice = "本机历史记录容量已满，正在停止生成；请先导出备份并整理旧对话。"
+                        self.requestStopForStorageLimit(generationID)
+                    }
+                    self.schedulePersistence()
+                }
+            )
+
+            if currentGenerationID == generationID {
+                if let index = messages.firstIndex(where: { $0.id == replyID }),
                    messages[index].content.isEmpty {
-                    messages[index].content = "模型没有生成文字，请再试一次。"
-                }
-                notice = hitStorageLimit
-                    ? "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
-                    : (Task.isCancelled ? "已停止生成。" : "本地模型已就绪。")
-            } catch {
-                // A cancelled or failed stream may leave session state incomplete.
-                // Rebuild it from the persisted transcript on the next send.
-                await engine.resetAfterInterruptedGeneration()
-                if Task.isCancelled {
-                    if let index = messages.firstIndex(where: { $0.id == replyID }),
-                       messages[index].content.isEmpty {
+                    if generationState == .stopping {
                         messages.remove(at: index)
+                    } else {
+                        messages[index].content = "模型没有生成文字，请再试一次。"
                     }
-                } else if let index = messages.firstIndex(where: { $0.id == replyID }) {
-                    messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
                 }
                 notice = hitStorageLimit
                     ? "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
-                    : (Task.isCancelled ? "已停止生成。" : "本地模型暂不可用。")
+                    : (generationState == .stopping ? "已停止生成。" : "本地模型已就绪。")
             }
-            isGenerating = false
-            generationTask = nil
-            persist()
+        } catch {
+            if currentGenerationID == generationID {
+                if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                    if generationState == .stopping {
+                        if messages[index].content.isEmpty { messages.remove(at: index) }
+                    } else {
+                        messages[index].content = "模型启动或生成失败：\(error.localizedDescription)"
+                    }
+                }
+                notice = hitStorageLimit
+                    ? "本机历史记录容量已满，已停止生成；请先导出备份并整理旧对话。"
+                    : (generationState == .stopping
+                        ? "停止生成时遇到错误：\(error.localizedDescription)"
+                        : "本地模型暂不可用。")
+            }
+        }
+
+        guard currentGenerationID == generationID else { return }
+        currentGenerationID = nil
+        generationTask = nil
+        generationState = .idle
+        persist()
+    }
+
+    private func requestStopForStorageLimit(_ generationID: UUID) {
+        guard currentGenerationID == generationID,
+              generationState == .generating else { return }
+        generationState = .stopping
+        do {
+            try engine.requestStop(for: generationID)
+        } catch {
+            generationState = .generating
+            notice = "停止生成失败：\(error.localizedDescription)"
         }
     }
 
     func stopGeneration() {
-        guard isGenerating else { return }
+        guard generationState == .generating,
+              let generationID = currentGenerationID else { return }
+        generationState = .stopping
         notice = "正在停止生成……"
-        generationTask?.cancel()
+        do {
+            try engine.requestStop(for: generationID)
+        } catch {
+            generationState = .generating
+            notice = "停止生成失败，回复仍在继续：\(error.localizedDescription)"
+        }
     }
 
     @discardableResult
