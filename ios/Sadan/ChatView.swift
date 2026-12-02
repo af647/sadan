@@ -580,10 +580,19 @@ private struct ChatComposerView: View {
             let granted = url.startAccessingSecurityScopedResource()
             defer { if granted { url.stopAccessingSecurityScopedResource() } }
 
+            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+            let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
+            guard fileSize > 0, fileSize <= 12 * 1_024 * 1_024 else {
+                throw NSError(domain: "SadanAttachment", code: 4, userInfo: [NSLocalizedDescriptionKey: "文件为空或超过 12 MB，暂不支持导入。"])
+            }
+
             let extracted: String
             if url.pathExtension.lowercased() == "pdf" {
                 guard let document = PDFDocument(url: url) else {
                     throw NSError(domain: "SadanAttachment", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法读取这个 PDF 文件。"])
+                }
+                guard document.pageCount <= 200 else {
+                    throw NSError(domain: "SadanAttachment", code: 5, userInfo: [NSLocalizedDescriptionKey: "PDF 超过 200 页，请先拆分文件。"])
                 }
                 extracted = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
             } else {
