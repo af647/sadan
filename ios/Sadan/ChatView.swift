@@ -169,6 +169,6 @@ private struct ShareSheet: UIViewControllerRepresentable {
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
 
-private extension URL: @retroactive Identifiable {
+extension URL: @retroactive Identifiable {
     public var id: String { absoluteString }
 }
