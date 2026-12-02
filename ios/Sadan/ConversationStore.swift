@@ -112,7 +112,7 @@ final class ConversationStore: ObservableObject {
             notice = "图片已由本地视觉模型分析，内容不会发送到云端。"
             return result
         } catch {
-            notice = "本地图片分析失败：\\(error.localizedDescription)"
+            notice = "本地图片分析失败：\(error.localizedDescription)"
             throw error
         }
     }
