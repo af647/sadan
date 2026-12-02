@@ -1,20 +1,14 @@
 name: Sadan iOS compile check
 
-# Keep only the newest compile check for a branch; older queued builds are obsolete.
-# Fresh rebuild requested after the previous run was cancelled.
+# Serialize simulator builds without cancelling a running compile.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
 
 on:
-  # Compile only after the source audit is ready, via manual dispatch or PR.
+  # One compile per PR update; use workflow_dispatch for an intentional retry.
   pull_request:
     branches: [main]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-compile-check.yml"
-  push:
-    branches: [feature/native-ios-app]
     paths:
       - "ios/**"
       - ".github/workflows/ios-compile-check.yml"
