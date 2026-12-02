@@ -12,17 +12,25 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                SadanStageView()
+                    .frame(height: 350)
+                    .overlay(alignment: .bottomLeading) {
+                        Text("拖动旋转 · 双指缩放 · 轻触互动")
+                            .font(.caption2)
+                            .foregroundStyle(.white.opacity(0.72))
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(.black.opacity(0.28), in: Capsule())
+                            .padding(12)
+                    }
                 if store.messages.isEmpty {
-                    Spacer()
-                    VStack(spacing: 12) {
-                        Image(systemName: "bubble.left.and.bubble.right.fill")
-                            .font(.system(size: 42))
-                            .foregroundStyle(.purple)
-                        Text("我在。").font(.title2.weight(.semibold))
-                        Text("Sadan 的本地 AI")
+                    VStack(spacing: 8) {
+                        Text("我在。").font(.title3.weight(.semibold))
+                        Text("Sadan 的本地 AI · 触摸她，或和她说话")
+                            .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                    Spacer()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     ScrollViewReader { proxy in
                         ScrollView {
