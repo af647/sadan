@@ -374,8 +374,8 @@ final class ConversationStore: ObservableObject {
         let reservedCommandCharacters = command?.count ?? 0
         let reservedCommandBytes = command?.utf8.count ?? 0
         guard !value.isEmpty else { return notice }
-        guard !isGenerating else {
-            notice = "请等当前回复结束后再修改记忆。"
+        guard !isGenerating, !isAnalyzingImage else {
+            notice = "请等当前回复或图片分析结束后再修改记忆。"
             return notice
         }
         guard value.count <= ArchiveLimits.maximumMemoryCharacters else {
@@ -532,8 +532,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMemory(id: UUID) {
-        guard !isGenerating else {
-            notice = "请等当前回复结束后再修改记忆。"
+        guard !isGenerating, !isAnalyzingImage else {
+            notice = "请等当前回复或图片分析结束后再修改记忆。"
             return
         }
         guard let index = memories.firstIndex(where: { $0.id == id }) else { return }
