@@ -340,13 +340,27 @@ private struct ChatNoticeView: View {
     @EnvironmentObject private var store: ConversationStore
 
     var body: some View {
-        Text(store.notice)
-            .font(.caption2)
-            .foregroundStyle(.white.opacity(0.76))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 18)
-            .padding(.top, 4)
-            .padding(.bottom, 4)
+        HStack(spacing: 7) {
+            if store.isAnalyzingImage {
+                ProgressView()
+                    .tint(.white.opacity(0.85))
+                    .scaleEffect(0.78)
+                Text(store.imageAnalysisStatus.isEmpty ? "正在分析图片……" : store.imageAnalysisStatus)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.82))
+                    .lineLimit(2)
+            } else {
+                Text(store.notice)
+                    .font(.caption2)
+                    .foregroundStyle(.white.opacity(0.76))
+                    .lineLimit(2)
+            }
+            Spacer(minLength: 0)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 18)
+        .padding(.top, 4)
+        .padding(.bottom, 4)
     }
 }
 
