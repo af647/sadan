@@ -231,12 +231,20 @@ private enum SadanStageScene {
                     -(boundsMin.z + boundsMax.z) * 0.5 * factor
                 )
             }
-            scene.rootNode.addChildNode(importedCharacter)
-            importedCharacter.runAction(.repeatForever(.sequence([
-                .moveBy(x: 0, y: 0.018, z: 0, duration: 1.8),
-                .moveBy(x: 0, y: -0.018, z: 0, duration: 1.8)
-            ])))
-            return scene
+            let requiredNodes = ["sadan-face", "sadan-mouth", "sadan-eye-left", "sadan-eye-right"]
+            let hasRequiredFaceRig = requiredNodes.allSatisfy {
+                importedCharacter.childNode(withName: $0, recursively: true) != nil
+            }
+            if hasRequiredFaceRig {
+                scene.rootNode.addChildNode(importedCharacter)
+                importedCharacter.runAction(.repeatForever(.sequence([
+                    .moveBy(x: 0, y: 0.018, z: 0, duration: 1.8),
+                    .moveBy(x: 0, y: -0.018, z: 0, duration: 1.8)
+                ])))
+                return scene
+            }
+            // Reject incomplete exports instead of silently presenting a model
+            // that cannot respond to gaze, mood, or speech animation.
         }
 
         let character = SCNNode()
