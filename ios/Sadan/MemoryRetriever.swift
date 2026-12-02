@@ -63,6 +63,13 @@ enum MemoryRetriever {
         let scalars = Array(normalized.unicodeScalars)
         var result = Set<String>()
         var latinWord = String()
+        let latinStopwords: Set<String> = [
+            "the", "and", "for", "with", "you", "your", "are", "was",
+            "were", "that", "this", "have", "has", "had", "but", "not",
+            "from", "they", "them", "then", "than", "what", "when",
+            "where", "who", "why", "how", "can", "could", "would",
+            "should", "will", "just", "into", "about", "there", "here"
+        ]
 
         func flushLatinWord() {
             if latinWord.count > 1, !latinStopwords.contains(latinWord) {
@@ -80,14 +87,6 @@ enum MemoryRetriever {
             "现在", "今天", "明天", "不是", "没有", "还是", "已经",
             "时候", "东西", "这样", "那样", "自己", "一些", "怎么"
         ]
-        let latinStopwords: Set<String> = [
-            "the", "and", "for", "with", "you", "your", "are", "was",
-            "were", "that", "this", "have", "has", "had", "but", "not",
-            "from", "they", "them", "then", "than", "what", "when",
-            "where", "who", "why", "how", "can", "could", "would",
-            "should", "will", "just", "into", "about", "there", "here"
-        ]
-
         var chineseRun: [String] = []
         func flushChineseRun() {
             guard !chineseRun.isEmpty else { return }
