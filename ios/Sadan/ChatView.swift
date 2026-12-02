@@ -11,20 +11,28 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                ChatHeader(
-                    onMemories: { showingMemories = true },
-                    onExport: exportArchive,
-                    onImport: { showingImporter = true }
-                )
-
                 ConversationMessagesView()
                 ChatNoticeView()
                 ChatComposerView()
             }
-            .background(ChatBackgroundView())
-            .toolbar(.hidden, for: .navigationBar)
+            .navigationTitle("Sadan")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        showingMemories = true
+                    } label: {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("记忆与设置")
+                }
+            }
             .sheet(isPresented: $showingMemories) {
-                MemoriesView(isPresented: $showingMemories)
+                MemoriesView(
+                    isPresented: $showingMemories,
+                    onExport: exportArchive,
+                    onImport: { showingImporter = true }
+                )
             }
             .fileImporter(
                 isPresented: $showingImporter,
@@ -42,34 +50,6 @@ struct ChatView: View {
     private func exportArchive() {
         guard let url = store.exportArchive() else { return }
         shareArchive = ShareableArchive(url: url)
-    }
-}
-
-private struct ChatHeader: View {
-    let onMemories: () -> Void
-    let onExport: () -> Void
-    let onImport: () -> Void
-
-    var body: some View {
-        HStack {
-            Text("Sadan")
-                .font(.headline.weight(.semibold))
-
-            Spacer()
-
-            Menu {
-                Button("记忆", systemImage: "brain", action: onMemories)
-                Button("导出备份", systemImage: "square.and.arrow.up", action: onExport)
-                Button("导入备份", systemImage: "square.and.arrow.down", action: onImport)
-            } label: {
-                Image(systemName: "ellipsis.circle")
-                    .font(.title3)
-            }
-            .accessibilityLabel("更多操作")
-        }
-        .padding(.horizontal)
-        .padding(.top, 8)
-        .padding(.bottom, 6)
     }
 }
 
@@ -91,15 +71,15 @@ private struct ConversationMessagesView: View {
             ScrollView {
                 LazyVStack(spacing: 12) {
                     ForEach(store.messages) { message in
-                        MessageRowView(message: message)
-                            .id(message.id)
-                    }
-
-                    if store.isGenerating {
-                        GenerationStatusView()
+                        MessageRowView(
+                            message: message,
+                            showsCursor: store.isGenerating && message.id == store.messages.last?.id
+                        )
+                        .id(message.id)
                     }
                 }
-                .padding()
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
             }
             .onAppear {
                 scrollToLatest(using: proxy)
@@ -121,21 +101,14 @@ private struct ConversationMessagesView: View {
 
 private struct EmptyConversationView: View {
     var body: some View {
-        VStack(spacing: 12) {
-            Spacer(minLength: 28)
-
-            Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Color.purple)
-
+        VStack(spacing: 8) {
+            Spacer()
             Text("我在。")
-                .font(.title2.weight(.semibold))
-
-            Text("这里是只属于我们的对话空间。")
+                .font(.title2.weight(.medium))
+            Text("想说什么，就告诉我。")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-
-            Spacer(minLength: 28)
+            Spacer()
         }
         .frame(maxWidth: .infinity)
     }
@@ -143,15 +116,16 @@ private struct EmptyConversationView: View {
 
 private struct MessageRowView: View {
     let message: ChatMessage
+    let showsCursor: Bool
 
     var body: some View {
-        HStack {
+        HStack(alignment: .bottom) {
             if message.role == .assistant {
-                MessageBubbleView(message: message)
+                MessageBubbleView(message: message, showsCursor: showsCursor)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else {
-                Spacer(minLength: 42)
-                MessageBubbleView(message: message)
+                Spacer(minLength: 44)
+                MessageBubbleView(message: message, showsCursor: false)
             }
         }
     }
@@ -159,45 +133,35 @@ private struct MessageRowView: View {
 
 private struct MessageBubbleView: View {
     let message: ChatMessage
+    let showsCursor: Bool
 
     var body: some View {
-        Text(displayText)
-            .padding(13)
-            .foregroundStyle(message.role == .user ? Color.white : Color.primary)
-            .background(
-                bubbleColor,
-                in: RoundedRectangle(cornerRadius: 17)
-            )
-            .frame(
-                maxWidth: 310,
-                alignment: message.role == .user ? .trailing : .leading
-            )
-    }
-
-    private var displayText: String {
-        message.content.isEmpty && message.role == .assistant ? " " : message.content
-    }
-
-    private var bubbleColor: Color {
-        message.role == .user
-            ? Color.purple.opacity(0.78)
-            : Color(uiColor: .secondarySystemBackground)
-    }
-}
-
-private struct GenerationStatusView: View {
-    var body: some View {
-        HStack(spacing: 8) {
-            ProgressView()
-                .tint(.purple)
-
-            Text("正在组织语言……")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-
-            Spacer()
+        Group {
+            if showsCursor {
+                TimelineView(.periodic(from: .now, by: 0.5)) { context in
+                    bubbleText(cursorVisible: context.date.timeIntervalSinceReferenceDate
+                        .truncatingRemainder(dividingBy: 1) < 0.5)
+                }
+            } else {
+                bubbleText(cursorVisible: false)
+            }
         }
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .foregroundStyle(message.role == .user ? Color.white : Color.primary)
+        .background(
+            message.role == .user
+                ? Color.blue
+                : Color(uiColor: .secondarySystemBackground),
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        )
+        .frame(maxWidth: 310, alignment: message.role == .user ? .trailing : .leading)
+    }
+
+    private func bubbleText(cursorVisible: Bool) -> some View {
+        Text(message.content + (cursorVisible ? "▌" : ""))
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -209,7 +173,8 @@ private struct ChatNoticeView: View {
             .font(.caption2)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
+            .padding(.horizontal, 16)
+            .padding(.top, 4)
     }
 }
 
@@ -218,52 +183,34 @@ private struct ChatComposerView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            messageField
-            sendButton
-        }
-        .padding()
-    }
-
-    private var messageField: some View {
-        TextField("跟我说说话……", text: $store.draft, axis: .vertical)
-            .lineLimit(1...5)
-            .submitLabel(.send)
-            .onSubmit {
-                if !store.isGenerating {
-                    store.send()
+            TextField("发消息……", text: $store.draft, axis: .vertical)
+                .lineLimit(1...5)
+                .submitLabel(.send)
+                .onSubmit {
+                    if !store.isGenerating {
+                        store.send()
+                    }
                 }
-            }
-            .accessibilityLabel("发送给 Sadan 的消息")
-            .padding(12)
-            .background(
-                Color(uiColor: .secondarySystemBackground),
-                in: RoundedRectangle(cornerRadius: 18)
-            )
-    }
+                .accessibilityLabel("发送给 Sadan 的消息")
+                .padding(.horizontal, 16)
+                .padding(.vertical, 11)
+                .background(
+                    Color(uiColor: .secondarySystemBackground),
+                    in: Capsule()
+                )
 
-    private var sendButton: some View {
-        VStack(spacing: 2) {
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.headline)
-                    .frame(width: 44, height: 44)
-                    .background(Color.purple, in: Circle())
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Color.blue, in: Circle())
             }
-            .accessibilityLabel(
-                store.generationState == .stopping
-                    ? "正在停止"
-                    : (store.isGenerating ? "停止生成" : "发送消息")
-            )
-            .accessibilityHint(store.isGenerating ? "停止当前回复" : "发送输入的消息")
+            .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
             .disabled(store.generationState == .stopping || sendIsDisabled)
-
-            if store.generationState == .stopping {
-                Text("正在停止…")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
         }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private var sendIsDisabled: Bool {
@@ -280,52 +227,30 @@ private struct ChatComposerView: View {
     }
 }
 
-private struct ChatBackgroundView: View {
-    var body: some View {
-        LinearGradient(
-            colors: [
-                Color(red: 0.035, green: 0.025, blue: 0.065),
-                Color(uiColor: .systemBackground),
-                Color(red: 0.045, green: 0.025, blue: 0.075)
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-        .ignoresSafeArea()
-    }
-}
-
 private struct MemoriesView: View {
     @EnvironmentObject private var store: ConversationStore
     @Binding var isPresented: Bool
+    let onExport: () -> Void
+    let onImport: () -> Void
     @State private var memoryDraft = ""
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                header
-
-                List {
-                    addMemorySection
-                    savedMemoriesSection
+            List {
+                addMemorySection
+                savedMemoriesSection
+                backupSection
+            }
+            .navigationTitle("记忆")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") {
+                        isPresented = false
+                    }
                 }
             }
-            .toolbar(.hidden, for: .navigationBar)
         }
-    }
-
-    private var header: some View {
-        HStack {
-            Text("Sadan 的记忆")
-                .font(.headline.weight(.semibold))
-
-            Spacer()
-
-            Button("完成") {
-                isPresented = false
-            }
-        }
-        .padding()
     }
 
     private var addMemorySection: some View {
@@ -342,16 +267,16 @@ private struct MemoriesView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
         } header: {
-            Text("添加一条记忆")
+            Text("添加记忆")
         } footer: {
-            Text("记忆只保存在本机。也可以在聊天中使用“记住：内容”保存、“更新记忆：旧内容 => 新内容”修改，或“忘记：内容”删除。")
+            Text("记忆只保存在本机。也可以在聊天中使用“记住：内容”、“更新记忆：旧内容 => 新内容”或“忘记：内容”。")
         }
     }
 
     private var savedMemoriesSection: some View {
         Section("已保存的记忆（\(store.memories.count)/500）") {
             if store.memories.isEmpty {
-                Text("还没有保存记忆。你明确告诉 Sadan 要记住的内容，会出现在这里。")
+                Text("还没有保存记忆。")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(store.memories) { memory in
@@ -360,6 +285,13 @@ private struct MemoriesView: View {
                 }
                 .onDelete(perform: deleteMemories)
             }
+        }
+    }
+
+    private var backupSection: some View {
+        Section("备份") {
+            Button("导出本机记录", systemImage: "square.and.arrow.up", action: onExport)
+            Button("导入备份", systemImage: "square.and.arrow.down", action: onImport)
         }
     }
 

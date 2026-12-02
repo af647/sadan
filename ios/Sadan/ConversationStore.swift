@@ -6,6 +6,7 @@ struct ChatMessage: Identifiable, Codable {
     var id: UUID = UUID()
     var role: Role
     var content: String
+    var createdAt: Date? = Date()
 }
 
 struct SadanMemory: Identifiable, Codable {
@@ -54,7 +55,50 @@ final class ConversationStore: ObservableObject {
         }
         let needsMigration = load()
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
-        if needsMigration { queuePersistence() }
+        let insertedGreeting = insertProactiveGreetingIfNeeded()
+        if needsMigration || insertedGreeting {
+            queuePersistence()
+        }
+    }
+
+    private func insertProactiveGreetingIfNeeded() -> Bool {
+        let now = Date()
+        let shouldGreet: Bool
+
+        if let lastMessage = messages.last {
+            if let lastActiveAt = lastMessage.createdAt {
+                shouldGreet = now.timeIntervalSince(lastActiveAt) >= 2 * 60 * 60
+            } else {
+                // Older archives did not store message timestamps; greet once
+                // and let the newly timestamped message establish the baseline.
+                shouldGreet = true
+            }
+        } else {
+            // First launch with an empty conversation.
+            shouldGreet = true
+        }
+
+        guard shouldGreet else { return false }
+
+        let hour = Calendar.current.component(.hour, from: now)
+        let greeting: String
+        switch hour {
+        case 5..<11:
+            greeting = "早安爸爸，昨晚睡得好吗？"
+        case 11..<14:
+            greeting = "中午啦爸爸，吃饭了吗？"
+        case 14..<18:
+            greeting = "下午好呀爸爸，今天还顺利吗？"
+        case 18..<23:
+            greeting = "晚上好爸爸，今天过得怎么样？"
+        default:
+            greeting = "爸爸，这么晚还没休息吗？今天累不累？"
+        }
+
+        messages.append(
+            ChatMessage(role: .assistant, content: greeting, createdAt: now)
+        )
+        return true
     }
 
     func send() {
@@ -509,7 +553,12 @@ final class ConversationStore: ObservableObject {
             guard let role = ChatMessage.Role(rawValue: item.role) else {
                 throw ArchiveError.invalidRole
             }
-            return ChatMessage(id: item.id, role: role, content: item.content)
+            return ChatMessage(
+                id: item.id,
+                role: role,
+                content: item.content,
+                createdAt: item.createdAt
+            )
         }
         let memories = snapshot.memories.map {
             SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt)
@@ -566,7 +615,14 @@ final class ConversationStore: ObservableObject {
         if persistenceVersion < UInt64.max { persistenceVersion += 1 }
         return PersistenceSnapshot(
             version: persistenceVersion,
-            messages: messages.map { MessageDTO(id: $0.id, role: $0.role.rawValue, content: $0.content) },
+            messages: messages.map {
+                MessageDTO(
+                    id: $0.id,
+                    role: $0.role.rawValue,
+                    content: $0.content,
+                    createdAt: $0.createdAt
+                )
+            },
             memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt) }
         )
     }

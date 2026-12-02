@@ -4,6 +4,7 @@ struct MessageDTO: Codable, Sendable {
     let id: UUID
     let role: String
     let content: String
+    let createdAt: Date?
 }
 
 struct MemoryDTO: Codable, Sendable {

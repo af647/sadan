@@ -71,7 +71,7 @@ jobs:
             -derivedDataPath build/DeviceDerivedData \
             -disableAutomaticPackageResolution
 
-      - name: Compile for iOS device arm64 (no signing, no IPA)
+      - name: Compile for iOS device arm64 (unsigned)
         run: |
           set -o pipefail
           xcodebuild \
@@ -85,3 +85,23 @@ jobs:
             -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/DeviceDerivedData/Build/Products/Debug-iphoneos/Sadan.app"
+          test -d "$APP_PATH"
+          rm -rf Payload Sadan.ipa
+          mkdir -p Payload
+          ditto "$APP_PATH" "Payload/Sadan.app"
+          /usr/bin/zip -qry Sadan.ipa Payload
+          test -s Sadan.ipa
+          ls -lh Sadan.ipa
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Sadan-Unsigned-IPA
+          path: Sadan.ipa
+          if-no-files-found: error
+          compression-level: 0
