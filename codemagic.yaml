@@ -1,0 +1,41 @@
+workflows:
+  sadan-ios-compile:
+    name: Sadan iOS — unsigned device Debug compile
+    instance_type: mac_mini_m2
+    max_build_duration: 120
+    environment:
+      xcode: latest
+    scripts:
+      - name: Install XcodeGen
+        script: brew install xcodegen
+      - name: Generate Xcode project
+        script: |
+          set -euo pipefail
+          cd ios
+          xcodegen generate
+      - name: Resolve Swift packages
+        script: |
+          set -o pipefail
+          mkdir -p /tmp/xcodebuild_logs
+          xcodebuild \
+            -resolvePackageDependencies \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan 2>&1 | tee /tmp/xcodebuild_logs/resolve.log
+      - name: Build iOS device Debug without signing
+        script: |
+          set -o pipefail
+          mkdir -p /tmp/xcodebuild_logs build
+          xcodebuild \
+            -project ios/Sadan.xcodeproj \
+            -scheme Sadan \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DeviceDerivedData \
+            -disableAutomaticPackageResolution \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO \
+            build 2>&1 | tee /tmp/xcodebuild_logs/build.log
+    artifacts:
+      - /tmp/xcodebuild_logs/*.log
+      - build/DeviceDerivedData/Build/Products/Debug-iphoneos/Sadan.app
