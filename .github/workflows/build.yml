@@ -8,9 +8,6 @@ concurrency:
   cancel-in-progress: false
 
 on:
-  push:
-    branches:
-      - "feature/native-ios-app"
   workflow_dispatch:
 
 permissions:
