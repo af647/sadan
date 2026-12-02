@@ -56,9 +56,14 @@ final class ConversationStore: ObservableObject {
         engineObservation = engine.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
-        // Crash-isolation mode: skip archive reads, proactive greeting insertion,
-        // and all startup persistence until launch stability is confirmed.
+        // Restore the local conversation before presenting the chat. Legacy archives
+        // are migrated by the next atomic snapshot write.
+        let needsMigration = load()
+        let insertedGreeting = insertProactiveGreetingIfNeeded()
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
+        if needsMigration || insertedGreeting {
+            queuePersistence()
+        }
     }
 
     private func insertProactiveGreetingIfNeeded() -> Bool {
