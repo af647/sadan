@@ -79,9 +79,12 @@ enum LocalVisionError: LocalizedError {
     case invalidImage
     case emptyResponse
     case imageTooLarge
+    case conversationBusy
 
     var errorDescription: String? {
         switch self {
+        case .conversationBusy:
+            return "当前正在生成文字回复，请等回复结束后再分析图片。"
         case .invalidImage:
             return "找不到图片文件，可能已被移除。请重新选择图片。"
         case .emptyResponse:
