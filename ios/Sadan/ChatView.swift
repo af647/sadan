@@ -382,6 +382,7 @@ private struct ChatComposerView: View {
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var photoLoadTask: Task<Void, Never>?
     @State private var photoSelectionID = UUID()
+    @State private var isLoadingPhoto = false
     @State private var selectedPhoto: UIImage?
     @State private var selectedPhotoURL: URL?
     @State private var isAnalyzingImage = false
@@ -507,6 +508,7 @@ private struct ChatComposerView: View {
             photoLoadTask?.cancel()
             let selectionID = UUID()
             photoSelectionID = selectionID
+            isLoadingPhoto = item != nil
 
             guard let item else {
                 selectedPhoto = nil
@@ -548,10 +550,13 @@ private struct ChatComposerView: View {
                     }
                     selectedPhoto = image
                     selectedPhotoURL = imageURL
+                    isLoadingPhoto = false
                 } catch is CancellationError {
                     // A newer photo selection superseded this load.
+                    if photoSelectionID == selectionID { isLoadingPhoto = false }
                 } catch {
                     guard photoSelectionID == selectionID else { return }
+                    isLoadingPhoto = false
                     attachmentNotice = "图片暂时无法读取：\(error.localizedDescription)"
                 }
             }
@@ -598,7 +603,7 @@ private struct ChatComposerView: View {
     }
 
     private var sendIsDisabled: Bool {
-        !store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil
+        isLoadingPhoto || (!store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil)
     }
 
     private func importTextDocument(_ result: Result<[URL], Error>) {
@@ -649,7 +654,7 @@ private struct ChatComposerView: View {
     }
 
     private func sendMessage() {
-        guard !store.isGenerating, !isAnalyzingImage,
+        guard !store.isGenerating, !isAnalyzingImage, !isLoadingPhoto,
               hasDraft || selectedPhotoURL != nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
 
