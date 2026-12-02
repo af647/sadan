@@ -1,6 +1,8 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
+import PhotosUI
+import PDFKit
 
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
@@ -351,6 +353,11 @@ private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
     let onImport: () -> Void
     let onOpenMemories: () -> Void
+    @State private var showingPhotoPicker = false
+    @State private var showingDocumentPicker = false
+    @State private var selectedPhotoItem: PhotosPickerItem?
+    @State private var selectedPhoto: UIImage?
+    @State private var attachmentNotice: String?
 
     private var hasDraft: Bool {
         !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -359,6 +366,17 @@ private struct ChatComposerView: View {
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
             Menu {
+                Button {
+                    showingPhotoPicker = true
+                } label: {
+                    Label("选择照片", systemImage: "photo")
+                }
+                Button {
+                    showingDocumentPicker = true
+                } label: {
+                    Label("选择文件", systemImage: "doc")
+                }
+                Divider()
                 Button(action: onImport) {
                     Label("导入备份", systemImage: "square.and.arrow.down")
                 }
@@ -415,6 +433,56 @@ private struct ChatComposerView: View {
                 .strokeBorder(Color.primary.opacity(0.035), lineWidth: 0.7)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
+        .overlay(alignment: .topLeading) {
+            if let selectedPhoto {
+                HStack(spacing: 6) {
+                    Image(uiImage: selectedPhoto)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 42, height: 42)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Text("已选图片（当前本地模型暂不支持图像识别）")
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Button {
+                        self.selectedPhoto = nil
+                        selectedPhotoItem = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.secondary)
+                    }
+                    .accessibilityLabel("移除图片")
+                }
+                .padding(8)
+                .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .offset(y: -58)
+            }
+        }
+        .photosPicker(isPresented: $showingPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+        .onChange(of: selectedPhotoItem) { _, item in
+            Task {
+                guard let item,
+                      let data = try? await item.loadTransferable(type: Data.self),
+                      let image = UIImage(data: data) else { return }
+                await MainActor.run { selectedPhoto = image }
+            }
+        }
+        .fileImporter(
+            isPresented: $showingDocumentPicker,
+            allowedContentTypes: [.plainText, .pdf, .rtf, .html],
+            allowsMultipleSelection: false
+        ) { result in
+            importTextDocument(result)
+        }
+        .alert("附件提示", isPresented: Binding(
+            get: { attachmentNotice != nil },
+            set: { if !$0 { attachmentNotice = nil } }
+        )) {
+            Button("好", role: .cancel) { attachmentNotice = nil }
+        } message: {
+            Text(attachmentNotice ?? "")
+        }
         .padding(.horizontal, 16)
         .padding(.top, 8)
         .padding(.bottom, 7)
@@ -426,6 +494,34 @@ private struct ChatComposerView: View {
 
     private var sendIsDisabled: Bool {
         !store.isGenerating && !hasDraft
+    }
+
+    private func importTextDocument(_ result: Result<[URL], Error>) {
+        do {
+            guard let url = try result.get().first else { return }
+            let granted = url.startAccessingSecurityScopedResource()
+            defer { if granted { url.stopAccessingSecurityScopedResource() } }
+
+            let extracted: String
+            if url.pathExtension.lowercased() == "pdf" {
+                guard let document = PDFDocument(url: url) else {
+                    throw NSError(domain: "SadanAttachment", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法读取这个 PDF 文件。"])
+                }
+                extracted = (0..<document.pageCount).compactMap { document.page(at: $0)?.string }.joined(separator: "\n")
+            } else {
+                extracted = try String(contentsOf: url, encoding: .utf8)
+            }
+
+            guard !extracted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw NSError(domain: "SadanAttachment", code: 2, userInfo: [NSLocalizedDescriptionKey: "文件中没有可读取的文字。"])
+            }
+            guard extracted.count <= 12000 else {
+                throw NSError(domain: "SadanAttachment", code: 3, userInfo: [NSLocalizedDescriptionKey: "文件文字超过 12,000 字，请先精简文件。"])
+            }
+            store.draft += (store.draft.isEmpty ? "" : "\n\n") + "请阅读并分析以下文件内容：\n\(extracted)"
+        } catch {
+            attachmentNotice = error.localizedDescription
+        }
     }
 
     private func sendMessage() {
