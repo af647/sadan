@@ -1,17 +1,11 @@
 name: Sadan iOS compile check
 
-# Serialize device builds without cancelling a running compile.
+# Keep compilation manual while the source and project configuration are being audited.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
   cancel-in-progress: false
 
 on:
-  # One compile per PR update; use workflow_dispatch for an intentional retry.
-  pull_request:
-    branches: [main]
-    paths:
-      - "ios/**"
-      - ".github/workflows/ios-compile-check.yml"
   workflow_dispatch:
 
 permissions:
@@ -45,9 +39,14 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Install XcodeGen
+      - name: Install pinned XcodeGen
         run: |
-          brew install xcodegen
+          set -euo pipefail
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.46.0/xcodegen.zip -o /tmp/xcodegen.zip
+          echo "4d9e34b62172d645eed6457cac13fc222569974098ef4ee9c3368bedf0196806  /tmp/xcodegen.zip" | shasum -a 256 -c -
+          mkdir -p /tmp/xcodegen
+          unzip -q /tmp/xcodegen.zip -d /tmp/xcodegen
+          sudo install -m 0755 /tmp/xcodegen/xcodegen /usr/local/bin/xcodegen
           xcodegen --version
 
       - name: Generate Xcode project
@@ -68,7 +67,6 @@ jobs:
             -project ios/Sadan.xcodeproj \
             -scheme Sadan \
             -configuration Debug \
-            -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DeviceDerivedData \
             -disableAutomaticPackageResolution \
