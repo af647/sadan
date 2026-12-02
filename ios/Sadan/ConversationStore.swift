@@ -102,17 +102,28 @@ final class ConversationStore: ObservableObject {
     /// The caller should pass an app-owned, readable image file URL.
     func analyzeImage(at imageURL: URL, question: String) async throws -> String {
         guard !isGenerating else { throw LocalVisionError.conversationBusy }
+        try Task.checkCancellation()
+
         let prompt = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             ? "请用中文描述图片中的主要内容、细节和可见文字。"
             : question
+
+        // Never keep the text and vision model weights resident together.
         engine.releaseModelResources()
         notice = "正在准备本地视觉模型；首次使用需要下载模型文件。"
+
+        // Release vision weights on every exit path, including cancellation and errors.
+        defer { visionEngine.unload() }
+
         do {
             let result = try await visionEngine.analyze(imageURL: imageURL, prompt: prompt)
+            try Task.checkCancellation()
             notice = "图片已由本地视觉模型分析，内容不会发送到云端。"
             return result
+        } catch is CancellationError {
+            notice = "已取消图片分析。"
+            throw CancellationError()
         } catch {
-            visionEngine.unload()
             notice = "本地图片分析失败：\(error.localizedDescription)"
             throw error
         }
