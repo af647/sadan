@@ -80,59 +80,60 @@ private struct ChatHeaderView: View {
     let onExport: () -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: onSettings) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 42, height: 42)
-                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
-                    .contentShape(Circle())
-            }
-            .buttonStyle(SoftPressButtonStyle())
-            .accessibilityLabel("打开记忆与设置")
-
-            Spacer()
-
+        ZStack {
             Text("Sadan")
                 .font(.system(size: 20, weight: .semibold))
                 .tracking(-0.35)
                 .foregroundStyle(.primary)
+                .frame(maxWidth: .infinity)
 
-            Spacer()
-
-            Menu {
-                Button(action: onImport) {
-                    Label("导入备份", systemImage: "square.and.arrow.down")
-                }
-                Button(action: onExport) {
-                    Label("导出备份", systemImage: "square.and.arrow.up")
-                }
+            HStack {
                 Button(action: onSettings) {
-                    Label("记忆与设置", systemImage: "brain")
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(.thinMaterial, in: Circle())
+                        .contentShape(Circle())
                 }
-            } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .frame(width: 42, height: 42)
-                    .background(Color(uiColor: .secondarySystemBackground), in: Circle())
-                    .contentShape(Circle())
+                .buttonStyle(SoftPressButtonStyle())
+                .accessibilityLabel("打开记忆与设置")
+
+                Spacer(minLength: 0)
+
+                Menu {
+                    Button(action: onImport) {
+                        Label("导入备份", systemImage: "square.and.arrow.down")
+                    }
+                    Button(action: onExport) {
+                        Label("导出备份", systemImage: "square.and.arrow.up")
+                    }
+                    Button(action: onSettings) {
+                        Label("记忆与设置", systemImage: "brain")
+                    }
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(.primary)
+                        .frame(width: 44, height: 44)
+                        .background(.thinMaterial, in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(SoftPressButtonStyle())
+                .accessibilityLabel("更多选项")
             }
-            .buttonStyle(SoftPressButtonStyle())
-            .accessibilityLabel("更多选项")
         }
         .padding(.horizontal, 16)
-        .frame(height: 58)
+        .frame(height: 60)
         .background {
             Rectangle()
-                .fill(.ultraThinMaterial)
-                .overlay(Color(uiColor: .systemBackground).opacity(0.72))
+                .fill(.regularMaterial)
+                .overlay(Color(uiColor: .systemBackground).opacity(0.42))
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.primary.opacity(0.045))
+                .fill(Color.primary.opacity(0.025))
                 .frame(height: 0.5)
         }
     }
@@ -366,15 +367,15 @@ private struct ChatComposerView: View {
                 }
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 21, weight: .medium))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 44, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
             .accessibilityLabel("添加功能")
-            .padding(.leading, 2)
-            .padding(.bottom, 1)
+            .padding(.leading, 0)
+            .padding(.bottom, 0)
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
                 .font(.system(size: 16))
@@ -384,14 +385,14 @@ private struct ChatComposerView: View {
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
                 .tint(.primary)
-                .padding(.vertical, 7)
-                .frame(minHeight: 38, alignment: .center)
+                .padding(.vertical, 8)
+                .frame(minHeight: 44, alignment: .center)
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 36, height: 36)
+                    .frame(width: 40, height: 40)
                     .background {
                         Circle()
                             .fill(sendIsDisabled
@@ -403,23 +404,28 @@ private struct ChatComposerView: View {
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
             .buttonStyle(SoftPressButtonStyle())
             .disabled(store.generationState == .stopping || sendIsDisabled)
-            .padding(.trailing, 1)
-            .padding(.bottom, 1)
+            .frame(width: 44, height: 44)
+            .padding(.trailing, 0)
+            .padding(.bottom, 0)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, 7)
         .background {
-            RoundedRectangle(cornerRadius: 27, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemBackground))
+            RoundedRectangle(cornerRadius: 30, style: .continuous)
+                .fill(.regularMaterial)
                 .overlay {
-                    RoundedRectangle(cornerRadius: 27, style: .continuous)
-                        .strokeBorder(Color.primary.opacity(0.035), lineWidth: 0.7)
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .fill(Color(uiColor: .secondarySystemBackground).opacity(0.72))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 30, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.025), lineWidth: 0.5)
                 }
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
-        .padding(.horizontal, 14)
-        .padding(.top, 7)
-        .padding(.bottom, 6)
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
         .background {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .bottom)
