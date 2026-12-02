@@ -253,7 +253,7 @@ final class LocalModelEngine: ObservableObject {
                 self.downloadProgress = min(max(fraction, 0), 0.99)
 
                 do {
-                    try await Task.sleep(for: .milliseconds(500))
+                    try await Task.sleep(for: .seconds(2))
                 } catch {
                     break
                 }
