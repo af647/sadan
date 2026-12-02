@@ -13,6 +13,8 @@ final class LocalModelEngine {
     private var modelContainer: ModelContainer?
     private var turnsInSession = 0
     private let maximumTurnsPerSession = 8
+    private let maximumGeneratedTokens = 1_536
+    private let maximumKVCacheTokens = 8_192
 
     func resetSession() {
         // Drop conversation state but keep the already-loaded model weights.
@@ -54,7 +56,11 @@ final class LocalModelEngine {
             session = ChatSession(
                 modelContainer,
                 instructions: SadanCore.modelInstructions,
-                history: transcript
+                history: transcript,
+                generateParameters: GenerateParameters(
+                    maxTokens: maximumGeneratedTokens,
+                    maxKVSize: maximumKVCacheTokens
+                )
             )
             try Task.checkCancellation()
         }
