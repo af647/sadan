@@ -11,27 +11,23 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color.black.ignoresSafeArea()
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.025, green: 0.015, blue: 0.055),
+                        Color(red: 0.105, green: 0.035, blue: 0.175),
+                        Color(red: 0.025, green: 0.015, blue: 0.060)
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                .ignoresSafeArea()
 
-                GeometryReader { geometry in
-                    Image("SadanBackground")
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: geometry.size.width, height: geometry.size.height)
-                        .clipped()
-                        .overlay {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black.opacity(0.30), location: 0),
-                                    .init(color: .clear, location: 0.34),
-                                    .init(color: .black.opacity(0.10), location: 0.68),
-                                    .init(color: .black.opacity(0.38), location: 1)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        }
-                }
+                RadialGradient(
+                    colors: [Color.purple.opacity(0.22), .clear],
+                    center: .topTrailing,
+                    startRadius: 8,
+                    endRadius: 440
+                )
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
@@ -235,11 +231,26 @@ private struct MessageBubbleView: View {
         .foregroundStyle(.white)
         .background {
             if isUser {
-                bubbleShape.fill(Color.blue.opacity(0.88))
+                bubbleShape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.48, green: 0.27, blue: 0.88),
+                            Color(red: 0.30, green: 0.13, blue: 0.62)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .overlay {
+                    bubbleShape.stroke(Color.white.opacity(0.20), lineWidth: 0.7)
+                }
             } else {
                 bubbleShape.fill(.ultraThinMaterial)
                     .overlay {
-                        bubbleShape.stroke(Color.white.opacity(0.14), lineWidth: 0.7)
+                        bubbleShape.fill(Color.purple.opacity(0.055))
+                    }
+                    .overlay {
+                        bubbleShape.stroke(Color.purple.opacity(0.22), lineWidth: 0.8)
                     }
             }
         }
@@ -279,7 +290,7 @@ private struct ChatComposerView: View {
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(.accentColor)
+                .tint(Color.purple.opacity(0.95))
                 .padding(.horizontal, 16)
                 .padding(.vertical, 11)
                 .background(.regularMaterial, in: Capsule())
@@ -293,7 +304,18 @@ private struct ChatComposerView: View {
                     .font(.body.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(width: 44, height: 44)
-                    .background(Color.blue, in: Circle())
+                    .background(
+                        LinearGradient(
+                            colors: [Color(red: 0.55, green: 0.30, blue: 0.95), Color(red: 0.31, green: 0.14, blue: 0.68)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .overlay {
+                        Circle().stroke(Color.white.opacity(0.22), lineWidth: 0.8)
+                    }
+                    .shadow(color: Color.purple.opacity(0.34), radius: 9, y: 3)
                     .contentShape(Circle())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
