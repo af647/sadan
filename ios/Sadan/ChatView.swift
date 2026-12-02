@@ -351,8 +351,12 @@ private struct ChatComposerView: View {
     let onImport: () -> Void
     let onOpenMemories: () -> Void
 
+    private var hasDraft: Bool {
+        !store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 8) {
             Menu {
                 Button(action: onImport) {
                     Label("导入备份", systemImage: "square.and.arrow.down")
@@ -364,48 +368,66 @@ private struct ChatComposerView: View {
                 Image(systemName: "plus")
                     .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 38, height: 44)
-                    .contentShape(Rectangle())
+                    .frame(width: 36, height: 36)
+                    .contentShape(Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
             .accessibilityLabel("添加功能")
+            .padding(.leading, 2)
+            .padding(.bottom, 1)
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
                 .font(.system(size: 16))
-                .lineLimit(1...5)
+                .lineSpacing(3)
+                .lineLimit(1...6)
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
                 .tint(.primary)
-                .padding(.vertical, 11)
+                .padding(.vertical, 7)
+                .frame(minHeight: 38, alignment: .center)
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 38, height: 38)
-                    .background(Circle().fill(Color(red: 0.10, green: 0.30, blue: 0.82)))
+                    .frame(width: 36, height: 36)
+                    .background {
+                        Circle()
+                            .fill(sendIsDisabled
+                                  ? Color(uiColor: .tertiaryLabel).opacity(0.48)
+                                  : Color(red: 0.10, green: 0.30, blue: 0.82))
+                    }
                     .contentShape(Circle())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
             .buttonStyle(SoftPressButtonStyle())
             .disabled(store.generationState == .stopping || sendIsDisabled)
+            .padding(.trailing, 1)
+            .padding(.bottom, 1)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
         .background {
-            Capsule(style: .continuous)
+            RoundedRectangle(cornerRadius: 27, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemBackground))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 27, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.035), lineWidth: 0.7)
+                }
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
-        .background(Color(uiColor: .systemBackground).ignoresSafeArea(edges: .bottom))
+        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
+        .padding(.horizontal, 14)
+        .padding(.top, 7)
+        .padding(.bottom, 6)
+        .background {
+            Color(uiColor: .systemBackground)
+                .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var sendIsDisabled: Bool {
-        !store.isGenerating &&
-        store.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        !store.isGenerating && !hasDraft
     }
 
     private func sendMessage() {
@@ -422,7 +444,6 @@ private struct ChatComposerView: View {
         }
     }
 }
-
 private struct MemoriesView: View {
     @EnvironmentObject private var store: ConversationStore
     @Binding var isPresented: Bool
