@@ -11,6 +11,7 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
+                ZStack {
                 LinearGradient(
                     colors: [
                         Color(red: 0.025, green: 0.015, blue: 0.055),
@@ -20,7 +21,6 @@ struct ChatView: View {
                     startPoint: .topLeading,
                     endPoint: .bottomTrailing
                 )
-                .ignoresSafeArea()
 
                 RadialGradient(
                     colors: [Color(red: 0.34, green: 0.12, blue: 0.62).opacity(0.30), .clear],
@@ -28,7 +28,6 @@ struct ChatView: View {
                     startRadius: 4,
                     endRadius: 390
                 )
-                .ignoresSafeArea()
 
                 RadialGradient(
                     colors: [Color(red: 0.25, green: 0.10, blue: 0.52).opacity(0.24), .clear],
@@ -36,7 +35,6 @@ struct ChatView: View {
                     startRadius: 10,
                     endRadius: 430
                 )
-                .ignoresSafeArea()
 
                 RadialGradient(
                     colors: [Color(red: 0.18, green: 0.08, blue: 0.38).opacity(0.16), .clear],
@@ -44,18 +42,22 @@ struct ChatView: View {
                     startRadius: 0,
                     endRadius: 520
                 )
+
+                }
                 .ignoresSafeArea()
 
                 VStack(spacing: 0) {
-                    ChatHeaderView {
-                        showingMemories = true
-                    }
                     ConversationMessagesView()
                     ChatNoticeView()
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
             .preferredColorScheme(.dark)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                ChatHeaderView {
+                    showingMemories = true
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 ChatComposerView()
             }
