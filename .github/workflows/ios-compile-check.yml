@@ -7,6 +7,12 @@ concurrency:
 
 on:
   workflow_dispatch:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-compile-check.yml'
   push:
     branches:
       - feature/native-ios-app
