@@ -12,7 +12,7 @@ final class LocalVisionEngine {
 
     private var modelContainer: ModelContainer?
     private(set) var isLoading = false
-    private var isCancellationRequested = false
+    private var activeLoadID: UUID?
     var onStatusChange: ((String) -> Void)?
     var onProgressChange: ((Double, String) -> Void)?
 
@@ -23,7 +23,6 @@ final class LocalVisionEngine {
 
     func analyze(imageURL: URL, prompt: String = "请详细描述这张图片，并回答用户的问题。") async throws -> String {
         try Task.checkCancellation()
-        isCancellationRequested = false
         guard imageURL.isFileURL,
               FileManager.default.fileExists(atPath: imageURL.path) else {
             throw LocalVisionError.invalidImage
@@ -40,20 +39,25 @@ final class LocalVisionEngine {
         } else {
             isLoading = true
             onStatusChange?("正在下载并加载本地视觉模型，首次使用需要下载模型文件……")
-            defer { isLoading = false }
+            let loadID = UUID()
+            activeLoadID = loadID
+            defer {
+                isLoading = false
+                if activeLoadID == loadID { activeLoadID = nil }
+            }
             let configuration = ModelConfiguration(id: Self.modelID)
             let loadProgress = LoadProgressHandlers(
                 download: { [weak self] progress in
                     let fraction = min(max(progress.fractionCompleted, 0), 1)
                     Task { @MainActor [weak self] in
-                        guard let self, !self.isCancellationRequested else { return }
+                        guard let self, self.activeLoadID == loadID else { return }
                         self.onProgressChange?(fraction, "正在下载视觉模型……")
                     }
                 },
                 weights: { [weak self] progress in
                     let fraction = min(max(progress.fractionCompleted, 0), 1)
                     Task { @MainActor [weak self] in
-                        guard let self, !self.isCancellationRequested else { return }
+                        guard let self, self.activeLoadID == loadID else { return }
                         self.onProgressChange?(fraction, "正在从本机读取视觉模型……")
                     }
                 }
@@ -67,8 +71,8 @@ final class LocalVisionEngine {
                 )
             } onCancel: { [weak self] in
                 Task { @MainActor [weak self] in
-                    guard let self else { return }
-                    self.isCancellationRequested = true
+                    guard let self, self.activeLoadID == loadID else { return }
+                    self.activeLoadID = nil
                     self.onStatusChange?("已请求停止，正在等待当前模型加载步骤结束……")
                 }
             }
