@@ -150,7 +150,7 @@ final class LocalModelEngine: ObservableObject {
                 modelLoadTask = loadTask
                 do {
                     let loaded = try await loadTask.value
-                    if modelLoadTask === loadTask { modelLoadTask = nil }
+                    modelLoadTask = nil
                     modelContainer = loaded
                     stopDownloadProgressMonitoring(completed: true)
                 } catch {
