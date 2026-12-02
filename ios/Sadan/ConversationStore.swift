@@ -28,6 +28,7 @@ final class ConversationStore: ObservableObject {
     @Published var draft = ""
     @Published var notice = "对话只保存在这台设备上。"
     private let engine = LocalModelEngine()
+    private let visionEngine = LocalVisionEngine()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
     private var persistenceTimerTask: Task<Void, Never>?
@@ -97,6 +98,25 @@ final class ConversationStore: ObservableObject {
         return true
     }
 
+    /// Runs image understanding locally after releasing the text model to reduce peak memory use.
+    /// The caller should pass an app-owned, readable image file URL.
+    func analyzeImage(at imageURL: URL, question: String) async throws -> String {
+        guard !isGenerating else { throw LocalVisionError.conversationBusy }
+        let prompt = question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "请用中文描述图片中的主要内容、细节和可见文字。"
+            : question
+        engine.releaseModelResources()
+        notice = "正在准备本地视觉模型；首次使用需要下载模型文件。"
+        do {
+            let result = try await visionEngine.analyze(imageURL: imageURL, prompt: prompt)
+            notice = "图片已由本地视觉模型分析，内容不会发送到云端。"
+            return result
+        } catch {
+            notice = "本地图片分析失败：\\(error.localizedDescription)"
+            throw error
+        }
+    }
+
     func send() {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard engine.generationState == .idle,
@@ -127,6 +147,9 @@ final class ConversationStore: ObservableObject {
             queuePersistence()
             return
         }
+
+        // Text and vision models are never intentionally retained together.
+        visionEngine.unload()
 
         let userMessage = ChatMessage(role: .user, content: value)
         messages.append(userMessage)
@@ -733,5 +756,14 @@ private extension JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         return decoder
+    }
+}
+
+private enum LocalVisionError: LocalizedError {
+    case conversationBusy
+    var errorDescription: String? {
+        switch self {
+        case .conversationBusy: return "请等当前回复结束后再分析图片。"
+        }
     }
 }
