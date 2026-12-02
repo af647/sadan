@@ -9,6 +9,7 @@ struct SadanApp: App {
         WindowGroup {
             ChatView()
                 .environmentObject(store)
+                .preferredColorScheme(.dark)
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:

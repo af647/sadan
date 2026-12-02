@@ -10,23 +10,45 @@ struct ChatView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 0) {
-                ConversationMessagesView()
-                ChatNoticeView()
-                ChatComposerView()
+            ZStack {
+                ChatBackgroundView()
+
+                VStack(spacing: 0) {
+                    ConversationMessagesView()
+                    ChatNoticeView()
+                    ChatComposerView()
+                }
             }
-            .navigationTitle("Sadan")
+            .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    Text("Sadan")
+                        .font(.system(size: 20, weight: .semibold, design: .rounded))
+                        .foregroundStyle(
+                            LinearGradient(
+                                colors: [Color(red: 0.91, green: 0.76, blue: 1), .purple, .indigo],
+                                startPoint: .leading,
+                                endPoint: .trailing
+                            )
+                        )
+                        .shadow(color: .purple.opacity(0.55), radius: 9)
+                }
+
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showingMemories = true
                     } label: {
                         Image(systemName: "gearshape")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(.purple)
+                            .shadow(color: .purple.opacity(0.6), radius: 7)
                     }
                     .accessibilityLabel("记忆与设置")
                 }
             }
+            .toolbarBackground(.ultraThinMaterial, for: .navigationBar)
+            .toolbarBackground(.visible, for: .navigationBar)
             .sheet(isPresented: $showingMemories) {
                 MemoriesView(
                     isPresented: $showingMemories,
@@ -53,6 +75,54 @@ struct ChatView: View {
     }
 }
 
+private struct ChatBackgroundView: View {
+    var body: some View {
+        GeometryReader { geometry in
+            ZStack {
+                LinearGradient(
+                    colors: [
+                        Color(red: 0.05, green: 0.02, blue: 0.10),
+                        Color(red: 0.025, green: 0.015, blue: 0.065),
+                        .black
+                    ],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+
+                RadialGradient(
+                    colors: [Color.purple.opacity(0.27), .clear],
+                    center: .init(x: 0.12, y: 0.12),
+                    startRadius: 8,
+                    endRadius: geometry.size.width * 0.9
+                )
+
+                RadialGradient(
+                    colors: [Color.indigo.opacity(0.19), .clear],
+                    center: .init(x: 0.94, y: 0.72),
+                    startRadius: 4,
+                    endRadius: geometry.size.width * 0.78
+                )
+
+                Circle()
+                    .stroke(Color.purple.opacity(0.08), lineWidth: 1)
+                    .frame(width: geometry.size.width * 0.92)
+                    .blur(radius: 0.5)
+                    .offset(x: geometry.size.width * 0.43, y: -geometry.size.height * 0.24)
+
+                Circle()
+                    .fill(Color.purple.opacity(0.09))
+                    .frame(width: geometry.size.width * 0.55)
+                    .blur(radius: 85)
+                    .offset(x: -geometry.size.width * 0.48, y: geometry.size.height * 0.28)
+            }
+            .frame(width: geometry.size.width, height: geometry.size.height)
+            .clipped()
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+
 private struct ConversationMessagesView: View {
     @EnvironmentObject private var store: ConversationStore
 
@@ -69,7 +139,7 @@ private struct ConversationMessagesView: View {
     private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 14) {
                     ForEach(store.messages) { message in
                         MessageRowView(
                             message: message,
@@ -79,8 +149,9 @@ private struct ConversationMessagesView: View {
                     }
                 }
                 .padding(.horizontal, 16)
-                .padding(.vertical, 12)
+                .padding(.vertical, 14)
             }
+            .scrollIndicators(.hidden)
             .onAppear {
                 scrollToLatest(using: proxy)
             }
@@ -101,13 +172,15 @@ private struct ConversationMessagesView: View {
 
 private struct EmptyConversationView: View {
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 9) {
             Spacer()
             Text("我在。")
                 .font(.title2.weight(.medium))
+                .foregroundStyle(.white)
+                .shadow(color: .purple.opacity(0.45), radius: 12)
             Text("想说什么，就告诉我。")
                 .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.white.opacity(0.58))
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -134,6 +207,8 @@ private struct MessageRowView: View {
 private struct MessageBubbleView: View {
     let message: ChatMessage
     let showsCursor: Bool
+    private var isUser: Bool { message.role == .user }
+    private let bubbleShape = RoundedRectangle(cornerRadius: 20, style: .continuous)
 
     var body: some View {
         Group {
@@ -146,16 +221,38 @@ private struct MessageBubbleView: View {
                 bubbleText(cursorVisible: false)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .foregroundStyle(message.role == .user ? Color.white : Color.primary)
-        .background(
-            message.role == .user
-                ? Color.blue
-                : Color(uiColor: .secondarySystemBackground),
-            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
+        .padding(.horizontal, 15)
+        .padding(.vertical, 11)
+        .foregroundStyle(.white)
+        .background {
+            if isUser {
+                bubbleShape.fill(
+                    LinearGradient(
+                        colors: [
+                            Color(red: 0.62, green: 0.22, blue: 0.94),
+                            Color(red: 0.31, green: 0.22, blue: 0.78),
+                            Color(red: 0.25, green: 0.20, blue: 0.58)
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+            } else {
+                bubbleShape.fill(.ultraThinMaterial)
+            }
+        }
+        .overlay {
+            bubbleShape.stroke(
+                isUser ? Color.white.opacity(0.18) : Color.purple.opacity(0.34),
+                lineWidth: 1
+            )
+        }
+        .shadow(
+            color: isUser ? Color.purple.opacity(0.42) : Color.purple.opacity(0.13),
+            radius: isUser ? 9 : 7,
+            y: 3
         )
-        .frame(maxWidth: 310, alignment: message.role == .user ? .trailing : .leading)
+        .frame(maxWidth: 310, alignment: isUser ? .trailing : .leading)
     }
 
     private func bubbleText(cursorVisible: Bool) -> some View {
@@ -171,9 +268,9 @@ private struct ChatNoticeView: View {
     var body: some View {
         Text(store.notice)
             .font(.caption2)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(.white.opacity(0.56))
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
+            .padding(.horizontal, 18)
             .padding(.top, 4)
     }
 }
@@ -182,7 +279,7 @@ private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .bottom, spacing: 11) {
             TextField("发消息……", text: $store.draft, axis: .vertical)
                 .lineLimit(1...5)
                 .submitLabel(.send)
@@ -192,25 +289,49 @@ private struct ChatComposerView: View {
                     }
                 }
                 .accessibilityLabel("发送给 Sadan 的消息")
-                .padding(.horizontal, 16)
-                .padding(.vertical, 11)
-                .background(
-                    Color(uiColor: .secondarySystemBackground),
-                    in: Capsule()
-                )
+                .tint(.purple)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 17)
+                .padding(.vertical, 12)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule()
+                        .stroke(Color.purple.opacity(0.38), lineWidth: 1)
+                }
+                .shadow(color: .purple.opacity(0.23), radius: 10, y: 2)
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 17, weight: .semibold))
+                    .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 44, height: 44)
-                    .background(Color.blue, in: Circle())
+                    .frame(width: 46, height: 46)
+                    .background(
+                        LinearGradient(
+                            colors: [.purple, Color(red: 0.38, green: 0.22, blue: 0.88)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: Circle()
+                    )
+                    .overlay {
+                        Circle().stroke(Color.white.opacity(0.2), lineWidth: 1)
+                    }
+                    .shadow(color: .purple.opacity(0.58), radius: 11, y: 3)
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
             .disabled(store.generationState == .stopping || sendIsDisabled)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        .padding(.bottom, 9)
+        .background {
+            LinearGradient(
+                colors: [.clear, Color.black.opacity(0.16)],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea(edges: .bottom)
+        }
     }
 
     private var sendIsDisabled: Bool {
@@ -248,9 +369,11 @@ private struct MemoriesView: View {
                     Button("完成") {
                         isPresented = false
                     }
+                    .foregroundStyle(.purple)
                 }
             }
         }
+        .preferredColorScheme(.dark)
     }
 
     private var addMemorySection: some View {
@@ -259,6 +382,7 @@ private struct MemoriesView: View {
                 .lineLimit(1...4)
 
             Button("保存记忆", action: saveMemory)
+                .tint(.purple)
                 .disabled(
                     memoryDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                 )
@@ -291,7 +415,9 @@ private struct MemoriesView: View {
     private var backupSection: some View {
         Section("备份") {
             Button("导出本机记录", systemImage: "square.and.arrow.up", action: onExport)
+                .tint(.purple)
             Button("导入备份", systemImage: "square.and.arrow.down", action: onImport)
+                .tint(.purple)
         }
     }
 
