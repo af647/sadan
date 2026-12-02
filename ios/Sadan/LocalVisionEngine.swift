@@ -101,7 +101,7 @@ final class LocalVisionEngine {
         onStatusChange?("视觉模型已就绪，正在本机分析图片……")
         try Task.checkCancellation()
         let input = UserInput(
-            prompt: safePrompt,
+            prompt: .text(safePrompt),
             images: [.url(imageURL)],
             processing: .init(resize: .init(width: 1024, height: 1024))
         )
