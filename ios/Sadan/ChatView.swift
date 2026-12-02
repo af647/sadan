@@ -6,14 +6,14 @@ struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
     @State private var showingMemories = false
     @State private var showingImporter = false
-    @State private var shareURL: URL?
+    @State private var shareArchive: ShareableArchive?
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
                 ChatHeader(
                     onMemories: { showingMemories = true },
-                    onExport: { shareURL = store.exportArchive() },
+                    onExport: {\n                        if let url = store.exportArchive() {\n                            shareArchive = ShareableArchive(url: url)\n                        }\n                    },
                     onImport: { showingImporter = true }
                 )
                 ConversationMessagesView()
@@ -327,7 +327,7 @@ private struct MemoriesView: View {
     }
 }
 
-private struct ShareSheet: UIViewControllerRepresentable {
+private struct ShareableArchive: Identifiable {\n    let id = UUID()\n    let url: URL\n}\n\nprivate struct ShareSheet: UIViewControllerRepresentable {
     let items: [Any]
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
