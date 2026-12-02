@@ -33,9 +33,13 @@ struct SadanStageView: UIViewRepresentable {
         let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pan(_:)))
         let pinch = UIPinchGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.pinch(_:)))
         let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tap(_:)))
+        let doubleTap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.resetView(_:)))
+        doubleTap.numberOfTapsRequired = 2
+        tap.require(toFail: doubleTap)
         view.addGestureRecognizer(pan)
         view.addGestureRecognizer(pinch)
         view.addGestureRecognizer(tap)
+        view.addGestureRecognizer(doubleTap)
         context.coordinator.sceneView = view
         return view
     }
@@ -75,7 +79,10 @@ struct SadanStageView: UIViewRepresentable {
             lastPan = point
             camera.eulerAngles.y += Float(dx) * 0.008
             camera.eulerAngles.x = min(max(camera.eulerAngles.x + Float(dy) * 0.005, -0.22), 0.22)
-            if gesture.state == .ended || gesture.state == .cancelled { lastPan = .zero }
+            if gesture.state == .ended || gesture.state == .cancelled {
+                lastPan = .zero
+                updateGaze(at: CGPoint(x: view.bounds.midX, y: view.bounds.midY), in: view)
+            }
         }
 
         private func updateGaze(at point: CGPoint, in view: SCNView) {
@@ -96,6 +103,20 @@ struct SadanStageView: UIViewRepresentable {
                 cameraDistance = min(max(cameraDistance / gesture.scale, 4.8), 8.2)
                 camera.position.z = Float(cameraDistance)
                 gesture.scale = 1
+            }
+        }
+
+        @objc func resetView(_ gesture: UITapGestureRecognizer) {
+            guard let camera = sceneView?.scene?.rootNode.childNode(withName: "sadan-camera", recursively: true) else { return }
+            cameraDistance = 6.4
+            SCNTransaction.begin()
+            SCNTransaction.animationDuration = 0.35
+            camera.position = SCNVector3(0, 1.45, Float(cameraDistance))
+            camera.eulerAngles = SCNVector3Zero
+            camera.look(at: SCNVector3(0, 1.15, 0))
+            SCNTransaction.commit()
+            if let view = sceneView {
+                updateGaze(at: CGPoint(x: view.bounds.midX, y: view.bounds.midY), in: view)
             }
         }
 
