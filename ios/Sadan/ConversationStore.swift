@@ -1,7 +1,7 @@
 import Foundation
-import SwiftUI
+import Combine
 
-struct ChatMessage: Identifiable, Codable, Equatable {
+struct ChatMessage: Identifiable, Codable {
     enum Role: String, Codable { case user, assistant }
     var id: UUID = UUID()
     var role: Role
@@ -9,7 +9,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var createdAt: Date = Date()
 }
 
-struct SadanMemory: Identifiable, Codable, Equatable {
+struct SadanMemory: Identifiable, Codable {
     var id: UUID = UUID()
     var content: String
     var createdAt: Date = Date()
