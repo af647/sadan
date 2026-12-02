@@ -11,41 +11,16 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                ZStack {
-                    LinearGradient(
-                        colors: [
-                            Color(red: 0.018, green: 0.012, blue: 0.045),
-                            Color(red: 0.065, green: 0.022, blue: 0.12),
-                            Color(red: 0.018, green: 0.012, blue: 0.048)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                    RadialGradient(
-                        colors: [Color(red: 0.38, green: 0.20, blue: 0.72).opacity(0.22), .clear],
-                        center: .topTrailing,
-                        startRadius: 8,
-                        endRadius: 360
-                    )
-                    RadialGradient(
-                        colors: [Color(red: 0.22, green: 0.12, blue: 0.48).opacity(0.16), .clear],
-                        center: .bottomLeading,
-                        startRadius: 4,
-                        endRadius: 320
-                    )
-                }
-                .ignoresSafeArea()
+                Color(uiColor: .systemBackground)
+                    .ignoresSafeArea()
 
-                VStack(spacing: 0) {
-                    ConversationMessagesView()
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    ChatNoticeView()
-                }
+                ConversationMessagesView()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolbar(.hidden, for: .navigationBar)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(.light)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView {
                     showingMemories = true
@@ -82,7 +57,7 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
             .background {
-                Color(red: 0.018, green: 0.012, blue: 0.045)
+                Color(uiColor: .systemBackground)
                     .ignoresSafeArea()
             }
         }
@@ -98,41 +73,38 @@ private struct ChatHeaderView: View {
     let onSettings: () -> Void
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 44)
-            Text("Sadan")
-                .font(.system(size: 19, weight: .semibold, design: .rounded))
-                .tracking(0.2)
-                .foregroundStyle(.white)
-            Spacer()
+        HStack(spacing: 0) {
             Button(action: onSettings) {
-                Image(systemName: "slider.horizontal.3")
-                    .font(.system(size: 18, weight: .regular))
-                    .foregroundStyle(.secondary)
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 21, weight: .medium))
+                    .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
-                    .contentShape(Circle())
+                    .contentShape(Rectangle())
             }
-            .accessibilityLabel("记忆与设置")
+            .accessibilityLabel("打开记忆与设置")
+
+            Spacer()
+
+            Text("Sadan")
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Spacer()
+
+            Button(action: onSettings) {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 21, weight: .semibold))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多选项")
         }
-        .padding(.leading, 18)
-        .padding(.trailing, 12)
-        .frame(height: 54)
-        .background {
-            Rectangle()
-                .fill(Color(red: 0.075, green: 0.055, blue: 0.12))
-                .overlay(Color(red: 0.34, green: 0.22, blue: 0.52).opacity(0.12))
-                .ignoresSafeArea(edges: .top)
-        }
+        .padding(.horizontal, 12)
+        .frame(height: 52)
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea(edges: .top))
         .overlay(alignment: .bottom) {
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.22), Color.white.opacity(0.035)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(height: 0.7)
+            Rectangle().fill(Color.primary.opacity(0.08)).frame(height: 0.5)
         }
     }
 }
@@ -202,10 +174,10 @@ private struct EmptyConversationView: View {
             Spacer()
             Text("我在。")
                 .font(.title2.weight(.medium))
-                .foregroundStyle(.white)
+                .foregroundStyle(.primary)
             Text("想说什么，就告诉我。")
                 .font(.subheadline)
-                .foregroundStyle(.white.opacity(0.78))
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -297,60 +269,28 @@ private struct MessageBubbleView: View {
     let message: ChatMessage
     let showsCursor: Bool
     private var isUser: Bool { message.role == .user }
-    private var bubbleShape: RoundedRectangle {
-        RoundedRectangle(cornerRadius: 22, style: .continuous)
-    }
 
     var body: some View {
         Group {
             bubbleText(cursorVisible: showsCursor)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .foregroundStyle(.white)
-        .background {
-            bubbleShape
-                .fill(.ultraThinMaterial)
-                .overlay {
-                    bubbleShape.fill(
-                        LinearGradient(
-                            colors: isUser
-                                ? [
-                                    Color(red: 0.48, green: 0.29, blue: 0.88).opacity(0.72),
-                                    Color(red: 0.27, green: 0.15, blue: 0.54).opacity(0.58)
-                                ]
-                                : [
-                                    Color.white.opacity(0.13),
-                                    Color(red: 0.52, green: 0.35, blue: 0.78).opacity(0.10)
-                                ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
+                .font(.system(size: 16, weight: .regular))
+                .foregroundStyle(.primary)
+                .textSelection(.enabled)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(isUser ? 12 : 0)
+                .background {
+                    if isUser {
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
+                            .fill(Color(uiColor: .secondarySystemBackground))
+                    }
                 }
         }
-        .overlay {
-            bubbleShape.stroke(
-                LinearGradient(
-                    colors: [
-                        Color.white.opacity(isUser ? 0.30 : 0.22),
-                        Color.white.opacity(0.045)
-                    ],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                ),
-                lineWidth: 0.8
-            )
-        }
-        .shadow(color: Color.black.opacity(0.16), radius: 12, x: 0, y: 6)
-        .frame(maxWidth: 310, alignment: isUser ? .trailing : .leading)
+        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+        .padding(.vertical, 5)
     }
 
     private func bubbleText(cursorVisible: Bool) -> some View {
         Text(message.content + (cursorVisible ? "▌" : ""))
-            .font(.body)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -373,60 +313,48 @@ private struct ChatComposerView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            TextField("发消息……", text: $store.draft, axis: .vertical)
-                .font(.body)
+            Button {
+                UIImpactFeedbackGenerator(style: .light).impactOccurred()
+            } label: {
+                Image(systemName: "plus")
+                    .font(.system(size: 23, weight: .regular))
+                    .foregroundStyle(.primary)
+                    .frame(width: 36, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多功能")
+
+            TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
+                .font(.system(size: 16))
                 .lineLimit(1...5)
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(Color.white.opacity(0.9))
-                .padding(.horizontal, 17)
-                .padding(.vertical, 12)
-                .background {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .fill(Color(red: 0.16, green: 0.13, blue: 0.21))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                                .fill(Color.white.opacity(0.035))
-                        }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .stroke(Color.white.opacity(0.17), lineWidth: 0.8)
-                }
+                .tint(.primary)
+                .padding(.vertical, 11)
 
             Button(action: sendOrStop) {
                 Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                    .font(.body.weight(.semibold))
+                    .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(.white)
-                    .frame(width: 48, height: 48)
-                    .background(Capsule().fill(Color(red: 0.43, green: 0.27, blue: 0.78)))
-                    .contentShape(Capsule())
+                    .frame(width: 38, height: 38)
+                    .background(Circle().fill(Color(red: 0.10, green: 0.30, blue: 0.82)))
+                    .contentShape(Circle())
             }
             .accessibilityLabel(store.isGenerating ? "停止生成" : "发送消息")
             .buttonStyle(SoftPressButtonStyle())
             .disabled(store.generationState == .stopping || sendIsDisabled)
         }
-        .padding(.horizontal, 18)
-        .padding(.top, 10)
-        .padding(.bottom, 10)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
         .background {
-            Rectangle()
-                .fill(Color(red: 0.075, green: 0.055, blue: 0.12))
-                .overlay(Color(red: 0.30, green: 0.20, blue: 0.44).opacity(0.14))
-                .ignoresSafeArea(edges: .bottom)
+            Capsule(style: .continuous)
+                .fill(Color(uiColor: .secondarySystemBackground))
         }
-        .overlay(alignment: .top) {
-            Rectangle()
-                .fill(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.20), Color.white.opacity(0.035)],
-                        startPoint: .leading,
-                        endPoint: .trailing
-                    )
-                )
-                .frame(height: 0.7)
-        }
+        .padding(.horizontal, 16)
+        .padding(.top, 8)
+        .padding(.bottom, 8)
+        .background(Color(uiColor: .systemBackground).ignoresSafeArea(edges: .bottom))
     }
 
     private var sendIsDisabled: Bool {
@@ -435,8 +363,7 @@ private struct ChatComposerView: View {
     }
 
     private func sendMessage() {
-        guard !store.isGenerating else { return }
-        guard !sendIsDisabled else { return }
+        guard !store.isGenerating, !sendIsDisabled else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
         store.send()
     }
