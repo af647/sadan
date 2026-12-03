@@ -7,6 +7,7 @@ struct ChatMessage: Identifiable, Codable {
     var role: Role
     var content: String
     var createdAt: Date? = Date()
+    var imageURL: URL? = nil
 }
 
 struct SadanMemory: Identifiable, Codable {
@@ -156,6 +157,44 @@ final class ConversationStore: ObservableObject {
             notice = "本地图片分析失败：\(error.localizedDescription)"
             throw error
         }
+    }
+
+    /// Persists an image-backed user message and its local vision response.
+    /// The image is copied into Application Support so it remains visible after relaunch.
+    func addImageConversation(imageURL: URL, question: String, analysis: String) throws {
+        guard !isGenerating, !isAnalyzingImage else {
+            throw LocalVisionError.conversationBusy
+        }
+        let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        let safeAnalysis = analysis.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safeAnalysis.isEmpty else {
+            throw NSError(domain: "SadanImageMessage", code: 1,
+                          userInfo: [NSLocalizedDescriptionKey: "视觉模型没有返回分析内容，请重试。"])
+        }
+        guard safeQuestion.count <= ArchiveLimits.maximumInputCharacters,
+              safeAnalysis.count <= ArchiveLimits.maximumRecordCharacters else {
+            throw NSError(domain: "SadanImageMessage", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "图片问题或分析内容过长，未保存。"])
+        }
+        guard messages.count <= ArchiveLimits.maximumMessages - 2 else {
+            throw NSError(domain: "SadanImageMessage", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "本机历史记录已达到数量上限，请先导出备份。"])
+        }
+
+        let directory = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("SadanAttachments", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let storedURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
+        try FileManager.default.copyItem(at: imageURL, to: storedURL)
+        var excludedURL = storedURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? excludedURL.setResourceValues(values)
+
+        messages.append(ChatMessage(role: .user, content: safeQuestion, imageURL: storedURL))
+        messages.append(ChatMessage(role: .assistant, content: safeAnalysis))
+        queuePersistence()
+        notice = "图片和视觉分析已保存在本机。"
     }
 
     func send() {
@@ -621,7 +660,8 @@ final class ConversationStore: ObservableObject {
                 id: item.id,
                 role: role,
                 content: item.content,
-                createdAt: item.createdAt
+                createdAt: item.createdAt,
+                imageURL: item.imageURL
             )
         }
         let memories = snapshot.memories.map {
@@ -684,7 +724,8 @@ final class ConversationStore: ObservableObject {
                     id: $0.id,
                     role: $0.role.rawValue,
                     content: $0.content,
-                    createdAt: $0.createdAt
+                    createdAt: $0.createdAt,
+                    imageURL: $0.imageURL
                 )
             },
             memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt) }
