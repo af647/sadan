@@ -593,6 +593,27 @@ final class ConversationStore: ObservableObject {
         queuePersistence()
     }
 
+    private func removeOrphanedImageAttachments() {
+        let directory = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("SadanAttachments", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil,
+            options: [.skipsHiddenFiles]
+        ) else { return }
+
+        let retainedPaths = Set(messages.compactMap { message -> String? in
+            guard let url = message.imageURL, url.isFileURL else { return nil }
+            return url.standardizedFileURL.path
+        })
+        let ownedDirectory = directory.standardizedFileURL.path + "/"
+        for file in files {
+            let path = file.standardizedFileURL.path
+            guard path.hasPrefix(ownedDirectory), !retainedPaths.contains(path) else { continue }
+            try? FileManager.default.removeItem(at: file)
+        }
+    }
+
     func exportArchive() -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sadan-Backup.json")
         do {
@@ -624,6 +645,7 @@ final class ConversationStore: ObservableObject {
             let archive = try Self.decodeAndValidateArchive(from: data)
             messages = archive.messages
             memories = archive.memories
+            removeOrphanedImageAttachments()
             engine.resetSession()
             persistenceVersion = max(persistenceVersion, archive.version ?? 1)
             queuePersistence()
