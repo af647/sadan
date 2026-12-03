@@ -14,8 +14,12 @@ struct ChatView: View {
     var body: some View {
         NavigationStack {
             ZStack {
-                Color(uiColor: .systemBackground)
-                    .ignoresSafeArea()
+                ZStack {
+                    LinearGradient(colors: [Color(red: 0.035, green: 0.025, blue: 0.075), Color(red: 0.075, green: 0.035, blue: 0.14), Color(red: 0.025, green: 0.022, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Circle().fill(Color.purple.opacity(0.20)).frame(width: 280, height: 280).blur(radius: 95).offset(x: 130, y: -250)
+                    Circle().fill(Color.indigo.opacity(0.16)).frame(width: 260, height: 260).blur(radius: 100).offset(x: -150, y: 280)
+                }
+                .ignoresSafeArea()
 
                 ConversationMessagesView()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -23,7 +27,7 @@ struct ChatView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolbar(.hidden, for: .navigationBar)
-            .preferredColorScheme(.light)
+            .preferredColorScheme(.dark)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView(
                     onSettings: { showingMemories = true },
@@ -65,7 +69,10 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
             .background {
-                Color(uiColor: .systemBackground)
+                ZStack {
+                        Color(red: 0.035, green: 0.025, blue: 0.075)
+                        LinearGradient(colors: [Color.purple.opacity(0.10), .clear], startPoint: .top, endPoint: .bottom)
+                    }
                     .ignoresSafeArea()
             }
         }
@@ -84,11 +91,11 @@ private struct ChatHeaderView: View {
 
     var body: some View {
         ZStack {
-            Text("Sadan")
-                .font(.system(size: 20, weight: .semibold))
-                .tracking(-0.35)
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity)
+            VStack(spacing: 2) {
+                Text("Sadan").font(.system(size: 21, weight: .semibold, design: .rounded)).tracking(-0.45).foregroundStyle(.white)
+                Text("与你在一起").font(.system(size: 10, weight: .medium)).tracking(1.8).foregroundStyle(Color.white.opacity(0.48))
+            }
+            .frame(maxWidth: .infinity)
 
             HStack {
                 Button(action: onSettings) {
@@ -96,7 +103,8 @@ private struct ChatHeaderView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
-                        .background(.thinMaterial, in: Circle())
+                        .background(Color.white.opacity(0.075), in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.8))
                         .contentShape(Circle())
                 }
                 .buttonStyle(SoftPressButtonStyle())
@@ -119,7 +127,8 @@ private struct ChatHeaderView: View {
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(.primary)
                         .frame(width: 44, height: 44)
-                        .background(.thinMaterial, in: Circle())
+                        .background(Color.white.opacity(0.075), in: Circle())
+                        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.8))
                         .contentShape(Circle())
                 }
                 .buttonStyle(SoftPressButtonStyle())
@@ -129,14 +138,13 @@ private struct ChatHeaderView: View {
         .padding(.horizontal, 16)
         .frame(height: 60)
         .background {
-            Rectangle()
-                .fill(.regularMaterial)
-                .overlay(Color(uiColor: .systemBackground).opacity(0.42))
+            Rectangle().fill(.ultraThinMaterial)
+                .overlay(Color(red: 0.045, green: 0.028, blue: 0.09).opacity(0.84))
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.primary.opacity(0.025))
+                .fill(Color.white.opacity(0.07))
                 .frame(height: 0.5)
         }
     }
@@ -212,14 +220,16 @@ private struct ConversationMessagesView: View {
 
 private struct EmptyConversationView: View {
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 14) {
             Spacer()
-            Text("我在。")
-                .font(.title2.weight(.medium))
-                .foregroundStyle(.primary)
-            Text("想说什么，就告诉我。")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+            ZStack {
+                Circle().fill(Color.purple.opacity(0.16)).frame(width: 118, height: 118).blur(radius: 18)
+                Circle().fill(LinearGradient(colors: [Color(red: 0.55, green: 0.34, blue: 0.95), Color(red: 0.25, green: 0.12, blue: 0.55)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .frame(width: 76, height: 76).overlay(Circle().stroke(Color.white.opacity(0.24), lineWidth: 1)).shadow(color: Color.purple.opacity(0.35), radius: 24, y: 8)
+                Text("S").font(.system(size: 38, weight: .medium, design: .rounded)).foregroundStyle(.white.opacity(0.96))
+            }
+            Text("我在。").font(.system(size: 25, weight: .semibold, design: .rounded)).foregroundStyle(.white)
+            Text("想说什么，就告诉我。").font(.system(size: 14)).foregroundStyle(Color.white.opacity(0.52))
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -316,14 +326,15 @@ private struct MessageBubbleView: View {
         Group {
             bubbleText(cursorVisible: showsCursor)
                 .font(.system(size: 16, weight: .regular))
-                .foregroundStyle(.primary)
+                .foregroundStyle(isUser ? .white : Color.white.opacity(0.92))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(isUser ? 12 : 0)
                 .background {
                     if isUser {
                         RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemBackground))
+                            .fill(LinearGradient(colors: [Color(red: 0.34, green: 0.22, blue: 0.66).opacity(0.96), Color(red: 0.20, green: 0.12, blue: 0.43).opacity(0.98)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 0.7))
                     }
                 }
         }
@@ -450,8 +461,8 @@ private struct ChatComposerView: View {
                 }
                 .frame(width: 44, height: 44)
                 .background(
-                    Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0)
-                        .opacity(sendIsDisabled ? 0.38 : 1),
+                    LinearGradient(colors: [Color(red: 0.58, green: 0.42, blue: 0.98), Color(red: 0.36, green: 0.22, blue: 0.78)], startPoint: .topLeading, endPoint: .bottomTrailing)
+                        .opacity(sendIsDisabled ? 0.42 : 1),
                     in: Circle()
                 )
                 .contentShape(Circle())
@@ -466,11 +477,11 @@ private struct ChatComposerView: View {
         .padding(.vertical, 6)
         .background {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemBackground))
+                .fill(Color.white.opacity(0.075))
         }
         .overlay {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.035), lineWidth: 0.7)
+                .strokeBorder(Color.white.opacity(0.09), lineWidth: 0.8)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
         .overlay(alignment: .topLeading) {
@@ -499,7 +510,7 @@ private struct ChatComposerView: View {
                     .accessibilityLabel("移除图片")
                 }
                 .padding(8)
-                .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .background(Color(red: 0.10, green: 0.07, blue: 0.17), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .offset(y: -58)
             }
         }
