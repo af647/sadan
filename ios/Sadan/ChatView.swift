@@ -90,53 +90,46 @@ private struct ChatHeaderView: View {
     let onExport: () -> Void
 
     var body: some View {
-        ZStack {
-            VStack(spacing: 2) {
-                Text("Sadan").font(.system(size: 21, weight: .semibold, design: .rounded)).tracking(-0.45).foregroundStyle(.white)
-                Text("与你在一起").font(.system(size: 10, weight: .medium)).tracking(1.8).foregroundStyle(Color.white.opacity(0.48))
+        HStack(spacing: 18) {
+            Button(action: onSettings) {
+                Image(systemName: "line.3.horizontal")
+                    .font(.system(size: 23, weight: .medium))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity)
+            .buttonStyle(SoftPressButtonStyle())
+            .accessibilityLabel("打开记忆与设置")
 
-            HStack {
+            Text("Sadan")
+                .font(.system(size: 22, weight: .semibold, design: .default))
+                .tracking(-0.45)
+                .foregroundStyle(.white)
+
+            Spacer(minLength: 0)
+
+            Menu {
+                Button(action: onImport) {
+                    Label("导入备份", systemImage: "square.and.arrow.down")
+                }
+                Button(action: onExport) {
+                    Label("导出备份", systemImage: "square.and.arrow.up")
+                }
                 Button(action: onSettings) {
-                    Image(systemName: "line.3.horizontal")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(Color.white.opacity(0.075), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.8))
-                        .contentShape(Circle())
+                    Label("记忆与设置", systemImage: "brain")
                 }
-                .buttonStyle(SoftPressButtonStyle())
-                .accessibilityLabel("打开记忆与设置")
-
-                Spacer(minLength: 0)
-
-                Menu {
-                    Button(action: onImport) {
-                        Label("导入备份", systemImage: "square.and.arrow.down")
-                    }
-                    Button(action: onExport) {
-                        Label("导出备份", systemImage: "square.and.arrow.up")
-                    }
-                    Button(action: onSettings) {
-                        Label("记忆与设置", systemImage: "brain")
-                    }
-                } label: {
-                    Image(systemName: "ellipsis")
-                        .font(.system(size: 17, weight: .semibold))
-                        .foregroundStyle(.primary)
-                        .frame(width: 44, height: 44)
-                        .background(Color.white.opacity(0.075), in: Circle())
-                        .overlay(Circle().stroke(Color.white.opacity(0.08), lineWidth: 0.8))
-                        .contentShape(Circle())
-                }
-                .buttonStyle(SoftPressButtonStyle())
-                .accessibilityLabel("更多选项")
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 40, height: 44)
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(SoftPressButtonStyle())
+            .accessibilityLabel("更多选项")
         }
         .padding(.horizontal, 16)
-        .frame(height: 60)
+        .frame(height: 56)
         .background {
             Rectangle().fill(.ultraThinMaterial)
                 .overlay(Color(red: 0.045, green: 0.028, blue: 0.09).opacity(0.84))
@@ -306,13 +299,15 @@ private struct ModelLoadingCard: View {
                 }
             }
         }
-        .padding(14)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 16)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
         }
-        .frame(maxWidth: 300, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
