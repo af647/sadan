@@ -5,6 +5,7 @@ struct MessageDTO: Codable, Sendable {
     let role: String
     let content: String
     let createdAt: Date?
+    let imageURL: URL? = nil
 }
 
 struct MemoryDTO: Codable, Sendable {
