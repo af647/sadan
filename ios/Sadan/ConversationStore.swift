@@ -136,8 +136,8 @@ final class ConversationStore: ObservableObject {
 
         let recentMessages = messages
             .filter { $0.id != replyID && !$0.content.isEmpty }
-            .suffix(8)
-        var remainingHistoryCharacters = 2_000
+            .suffix(24)
+        var remainingHistoryCharacters = 6_000
         var transcript: [ChatMessage] = []
         for var message in recentMessages.reversed() {
             guard remainingHistoryCharacters > 0 else { break }
