@@ -237,53 +237,41 @@ private struct ModelLoadingCard: View {
     let isDownloading: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        Group {
             if isDownloading {
-                Image(systemName: "arrow.down.circle.fill")
-                    .font(.title2)
-                    .foregroundStyle(.secondary)
-            } else {
-                ProgressView()
-                    .controlSize(.regular)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                if isDownloading {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text("正在下载本地大模型…")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(.primary)
-                        Spacer(minLength: 8)
-                        Text("约 \(Int((progress * 100).rounded()))%")
-                            .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.primary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("正在下载本地模型")
+                            .font(.body)
+                        Spacer()
+                        Text("\(Int((progress * 100).rounded()))%")
+                            .font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
                     ProgressView(value: progress)
-                        .progressViewStyle(.linear)
                         .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                    Text("约 2.4 GB，首次需联网下载，请保持 Wi-Fi 畅通")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("正在准备 Sadan")
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                    Text(status)
+                    Text("首次下载约 2.4 GB，请保持 Wi-Fi 连接")
                         .font(.caption)
                         .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            } else {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Sadan 正在思考…")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityLabel(status.isEmpty ? "Sadan 正在思考" : status)
             }
         }
-        .padding(.horizontal, 18)
-        .padding(.vertical, 16)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.black.opacity(0.05), lineWidth: 0.5)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 
