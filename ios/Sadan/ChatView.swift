@@ -176,7 +176,6 @@ private struct ConversationMessagesView: View {
                             message: message,
                             showsCursor: store.isGenerating && message.id == store.messages.last?.id
                         )
-                        .equatable()
                         .id(message.id)
                     }
                 }
@@ -246,15 +245,10 @@ private struct EmptyConversationView: View {
     }
 }
 
-@MainActor
-private struct MessageRowView: View, Equatable {
+private struct MessageRowView: View {
     @EnvironmentObject private var store: ConversationStore
     let message: ChatMessage
     let showsCursor: Bool
-
-    static func == (lhs: MessageRowView, rhs: MessageRowView) -> Bool {
-        lhs.message == rhs.message && lhs.showsCursor == rhs.showsCursor
-    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
