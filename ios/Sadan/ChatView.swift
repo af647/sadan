@@ -225,7 +225,7 @@ private struct EmptyConversationView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
             VStack(spacing: 10) {
-                ForEach(suggestions, id: \\.self) { suggestion in
+                ForEach(suggestions, id: \.self) { suggestion in
                     Button {
                         onSuggestion(suggestion)
                     } label: {
