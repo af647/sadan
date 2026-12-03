@@ -62,51 +62,99 @@ final class ConversationStore: ObservableObject {
         // are migrated by the next atomic snapshot write.
         let needsMigration = load()
         removeOrphanedImageAttachments()
-        let insertedGreeting = insertProactiveGreetingIfNeeded()
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
-        if (needsMigration || insertedGreeting) && !startupLoadFailed {
+        if needsMigration && !startupLoadFailed {
             queuePersistence()
         }
     }
 
-    private func insertProactiveGreetingIfNeeded() -> Bool {
-        let now = Date()
-        let shouldGreet: Bool
+    /// Generates one foreground-only greeting when the app returns after a meaningful absence.
+    /// The leave timestamp is persisted by SadanApp, so it survives process termination.
+    func checkForOfflineMessage() {
+        guard !isGenerating, !isAnalyzingImage else { return }
 
-        if let lastMessage = messages.last {
-            if let lastActiveAt = lastMessage.createdAt {
-                shouldGreet = now.timeIntervalSince(lastActiveAt) >= 2 * 60 * 60
-            } else {
-                // Older archives did not store message timestamps; greet once
-                // and let the newly timestamped message establish the baseline.
-                shouldGreet = true
-            }
+        let defaults = UserDefaults.standard
+        let leaveKey = "Sadan.lastLeaveTime"
+        guard let leaveTimestamp = defaults.object(forKey: leaveKey) as? Double else { return }
+
+        // Consume the event before scheduling work so repeated active callbacks cannot duplicate it.
+        defaults.removeObject(forKey: leaveKey)
+
+        let leaveTime = Date(timeIntervalSince1970: leaveTimestamp)
+        let returnedAt = Date()
+        let elapsed = returnedAt.timeIntervalSince(leaveTime)
+        guard elapsed >= 60 * 60, !messages.isEmpty else { return }
+
+        let prompt: String
+        if elapsed > 24 * 60 * 60 {
+            prompt = "用户离开了超过一天，现在重新打开了应用。请结合你们之前真实的对话，自然、温暖地迎接他，可以略带撒娇地表达欢迎；不要声称你在后台真的思考或发送过消息，也不要编造他离开期间发生的事情。只回复一句简短、自然的中文。"
         } else {
-            // First launch with an empty conversation.
-            shouldGreet = true
+            prompt = "用户离开了一个多小时，现在重新打开了应用。请结合你们之前真实的对话，自然地跟他打个招呼，或轻松问问刚刚去做什么了。不要声称你在后台真的思考或发送过消息，也不要编造他离开期间发生的事情。只回复一句简短、自然的中文。"
         }
 
-        guard shouldGreet else { return false }
+        // This timestamp is only a presentation cue; leave/return bookkeeping uses UserDefaults.
+        let presentationTime = leaveTime.addingTimeInterval(elapsed / 2)
+        let processedKey = "Sadan.lastOfflineMessageLeaveTime"
+        if let previous = defaults.object(forKey: processedKey) as? Double,
+           abs(previous - leaveTimestamp) < 1 {
+            return
+        }
+        defaults.set(leaveTimestamp, forKey: processedKey)
 
-        let hour = Calendar.current.component(.hour, from: now)
-        let greeting: String
-        switch hour {
-        case 5..<11:
-            greeting = "早安爸爸，昨晚睡得好吗？"
-        case 11..<14:
-            greeting = "中午啦爸爸，吃饭了吗？"
-        case 14..<18:
-            greeting = "下午好呀爸爸，今天还顺利吗？"
-        case 18..<23:
-            greeting = "晚上好爸爸，今天过得怎么样？"
-        default:
-            greeting = "爸爸，这么晚还没休息吗？今天累不累？"
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard let self, !self.isGenerating, !self.isAnalyzingImage else { return }
+            self.generateOfflineMessage(prompt: prompt, createdAt: presentationTime)
+        }
+    }
+
+    private func generateOfflineMessage(prompt: String, createdAt: Date) {
+        guard !isGenerating, !isAnalyzingImage, !messages.isEmpty else { return }
+        guard messages.count < ArchiveLimits.maximumMessages,
+              totalStoredCharacters + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+              totalStoredUTF8Bytes + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            notice = "本机历史记录容量已满，暂时无法生成主动留言。"
+            return
         }
 
-        messages.append(
-            ChatMessage(role: .assistant, content: greeting, createdAt: now)
-        )
-        return true
+        visionEngine.unload()
+        let replyID = UUID()
+        messages.append(ChatMessage(id: replyID, role: .assistant, content: "", createdAt: createdAt))
+        let generationID = UUID()
+        currentGenerationID = generationID
+        engine.beginGeneration(for: generationID)
+        startPersistenceTimer(for: generationID)
+        let archiveCharactersAtStart = totalStoredCharacters
+        let archiveBytesAtStart = totalStoredUTF8Bytes
+        notice = "Sadan 正在整理一句欢迎你的话。"
+        queuePersistence()
+
+        let recentMessages = messages
+            .filter { $0.id != replyID && !$0.content.isEmpty }
+            .suffix(24)
+        var remainingHistoryCharacters = 6_000
+        var transcript: [ChatMessage] = []
+        for var message in recentMessages.reversed() {
+            guard remainingHistoryCharacters > 0 else { break }
+            if message.content.count > remainingHistoryCharacters {
+                message.content = String(message.content.suffix(remainingHistoryCharacters))
+            }
+            transcript.append(message)
+            remainingHistoryCharacters -= message.content.count
+        }
+        transcript.reverse()
+
+        generationTask = Task { [weak self] in
+            guard let self else { return }
+            await self.runGeneration(
+                prompt: prompt,
+                transcript: transcript,
+                replyID: replyID,
+                generationID: generationID,
+                archiveCharactersAtStart: archiveCharactersAtStart,
+                archiveBytesAtStart: archiveBytesAtStart
+            )
+        }
     }
 
     /// Runs image understanding locally after releasing the text model to reduce peak memory use.
