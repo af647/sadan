@@ -84,54 +84,38 @@ private struct ChatHeaderView: View {
     let onExport: () -> Void
 
     var body: some View {
-        HStack(spacing: 18) {
-            Button(action: onSettings) {
-                Image(systemName: "line.3.horizontal")
-                    .font(.system(size: 23, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 28, height: 44, alignment: .leading)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(SoftPressButtonStyle())
-            .accessibilityLabel("打开记忆与设置")
-
+        HStack {
+            Spacer(minLength: 44)
             Text("Sadan")
-                .font(.system(size: 22, weight: .semibold, design: .default))
-                .tracking(-0.45)
+                .font(.headline)
                 .foregroundStyle(.primary)
-
             Spacer(minLength: 0)
-
             Menu {
+                Button(action: onSettings) {
+                    Label("设置与记忆", systemImage: "gearshape")
+                }
                 Button(action: onImport) {
                     Label("导入备份", systemImage: "square.and.arrow.down")
                 }
                 Button(action: onExport) {
                     Label("导出备份", systemImage: "square.and.arrow.up")
                 }
-                Button(action: onSettings) {
-                    Label("记忆与设置", systemImage: "brain")
-                }
             } label: {
-                Image(systemName: "ellipsis")
-                    .font(.system(size: 20, weight: .semibold))
+                Image(systemName: "gearshape")
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 40, height: 44)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(SoftPressButtonStyle())
-            .accessibilityLabel("更多选项")
+            .accessibilityLabel("设置")
         }
         .padding(.horizontal, 16)
-        .frame(height: 56)
-        .background {
-            Rectangle().fill(.regularMaterial)
-                .overlay(Color.white.opacity(0.94))
-                .ignoresSafeArea(edges: .top)
-        }
+        .frame(height: 52)
+        .background(Color(uiColor: .systemBackground).opacity(0.98))
         .overlay(alignment: .bottom) {
             Rectangle()
-                .fill(Color.black.opacity(0.08))
+                .fill(Color(uiColor: .separator).opacity(0.25))
                 .frame(height: 0.5)
         }
     }
