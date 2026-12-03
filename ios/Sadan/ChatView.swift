@@ -214,12 +214,15 @@ private struct MessageRowView: View {
                         .tint(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageBubbleView(message: message)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    MessageBubbleView(
+                        message: message,
+                        isStreaming: showsCursor && !message.content.isEmpty
+                    )
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 Spacer(minLength: 0)
-                MessageBubbleView(message: message)
+                MessageBubbleView(message: message, isStreaming: false)
                     .frame(maxWidth: UIScreen.main.bounds.width * 0.75, alignment: .trailing)
             }
         }
@@ -228,6 +231,7 @@ private struct MessageRowView: View {
 
 private struct MessageBubbleView: View {
     let message: ChatMessage
+    var isStreaming: Bool = false
     private var isUser: Bool { message.role == .user }
 
     var body: some View {
@@ -244,6 +248,12 @@ private struct MessageBubbleView: View {
 
             if !message.content.isEmpty {
                 if isUser {
+                    Text(message.content)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if isStreaming {
                     Text(message.content)
                         .font(.system(size: 16))
                         .foregroundStyle(.primary)
