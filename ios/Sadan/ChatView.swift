@@ -158,7 +158,8 @@ private struct ConversationMessagesView: View {
                     }
                 }
                 .padding(.horizontal, 20)
-                .padding(.vertical, 14)
+                .padding(.top, 14)
+                .padding(.bottom, 28)
                 .animation(
                     .spring(response: 0.4, dampingFraction: 0.7),
                     value: store.messages.count
@@ -230,20 +231,42 @@ private struct MessageBubbleView: View {
     private var isUser: Bool { message.role == .user }
 
     var body: some View {
-        Text(message.content)
-            .font(.system(size: 16))
-            .foregroundStyle(.primary)
-            .textSelection(.enabled)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.vertical, isUser ? 10 : 0)
-            .padding(.horizontal, isUser ? 14 : 0)
-            .background {
+        VStack(alignment: .leading, spacing: 8) {
+            if let imageURL = message.imageURL,
+               let image = UIImage(contentsOfFile: imageURL.path) {
+                Image(uiImage: image)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: 120, height: 120)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityLabel("用户发送的图片")
+            }
+
+            if !message.content.isEmpty {
                 if isUser {
-                    Color(uiColor: .secondarySystemBackground)
+                    Text(message.content)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text((try? AttributedString(markdown: message.content)) ?? AttributedString(message.content))
+                        .font(.system(size: 16))
+                        .foregroundStyle(.primary)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+        }
+        .padding(.vertical, isUser ? 10 : 0)
+        .padding(.horizontal, isUser ? 14 : 0)
+        .background {
+            if isUser {
+                Color(uiColor: .secondarySystemBackground)
+            }
+        }
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
     }
 }
 
@@ -470,17 +493,15 @@ private struct ChatComposerView: View {
                 let analysis = try await store.analyzeImage(at: imageURL, question: question)
                 try Task.checkCancellation()
                 let userQuestion = question.isEmpty ? "请描述这张图片。" : question
-                store.draft = """
-                我附带了一张图片。以下是 Sadan 在本机视觉模型对图片的分析：
-                \(analysis)
-
-                用户的问题：\(userQuestion)
-                """
+                try store.addImageConversation(
+                    imageURL: imageURL,
+                    question: userQuestion,
+                    analysis: analysis
+                )
                 selectedPhoto = nil
                 selectedPhotoURL = nil
                 selectedPhotoItem = nil
                 try? FileManager.default.removeItem(at: imageURL)
-                store.send()
             } catch is CancellationError {
                 // Keep the selected image and draft so the user can retry.
             } catch {
@@ -513,6 +534,10 @@ private struct MemoriesView: View {
                 savedMemoriesSection
                 backupSection
             }
+            .listStyle(.insetGrouped)
+            .scrollContentBackground(.hidden)
+            .background(Color(uiColor: .systemGroupedBackground))
+            .font(.system(size: 16))
             .navigationTitle("记忆")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -528,7 +553,12 @@ private struct MemoriesView: View {
     private var addMemorySection: some View {
         Section {
             TextField("例如：我喜欢……", text: $memoryDraft, axis: .vertical)
+                .font(.system(size: 16))
                 .lineLimit(1...4)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(Color(uiColor: .secondarySystemGroupedBackground),
+                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
 
             Button("保存记忆", action: saveMemory)
                 .disabled(
