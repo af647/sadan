@@ -15,7 +15,6 @@ struct ChatView: View {
         NavigationStack {
             ZStack {
                 ZStack {
-                    LinearGradient(colors: [Color(red: 0.035, green: 0.025, blue: 0.075), Color(red: 0.075, green: 0.035, blue: 0.14), Color(red: 0.025, green: 0.022, blue: 0.055)], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Color.white
                 }
                 .ignoresSafeArea()
@@ -26,7 +25,7 @@ struct ChatView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolbar(.hidden, for: .navigationBar)
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(.light)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView(
                     onSettings: { showingMemories = true },
@@ -68,11 +67,7 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
             .background {
-                ZStack {
-                        Color(red: 0.035, green: 0.025, blue: 0.075)
-                        Color.white
-                    }
-                    .ignoresSafeArea()
+                Color.white.ignoresSafeArea()
             }
         }
     }
@@ -120,7 +115,7 @@ private struct ChatHeaderView: View {
             } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(.primary)
                     .frame(width: 40, height: 44)
                     .contentShape(Rectangle())
             }
@@ -130,8 +125,8 @@ private struct ChatHeaderView: View {
         .padding(.horizontal, 16)
         .frame(height: 56)
         .background {
-            Rectangle().fill(.ultraThinMaterial)
-                .overlay(Color(red: 0.045, green: 0.028, blue: 0.09).opacity(0.84))
+            Rectangle().fill(.regularMaterial)
+                .overlay(Color.white.opacity(0.94))
                 .ignoresSafeArea(edges: .top)
         }
         .overlay(alignment: .bottom) {
@@ -212,14 +207,14 @@ private struct ConversationMessagesView: View {
 
 private struct EmptyConversationView: View {
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 8) {
             Spacer()
-            ZStack {
-                Text("我在。").font(.system(size: 25, weight: .semibold, design: .default)).foregroundStyle(.primary)
-                Text("想说什么，就告诉我。").font(.system(size: 14)).foregroundStyle(.secondary)
-            }
-            Text("我在。").font(.system(size: 25, weight: .semibold, design: .default)).foregroundStyle(.primary)
-            Text("想说什么，就告诉我。").font(.system(size: 14)).foregroundStyle(.secondary)
+            Text("我在。")
+                .font(.system(size: 25, weight: .semibold))
+                .foregroundStyle(.primary)
+            Text("想说什么，就告诉我。")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -277,21 +272,21 @@ private struct ModelLoadingCard: View {
                         Spacer(minLength: 8)
                         Text("约 \(Int((progress * 100).rounded()))%")
                             .font(.subheadline.monospacedDigit().weight(.semibold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(.primary)
                     }
                     ProgressView(value: progress)
                         .progressViewStyle(.linear)
-                        .tint(Color(red: 0.66, green: 0.42, blue: 1.0))
+                        .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
                     Text("约 2.4 GB，首次需联网下载，请保持 Wi-Fi 畅通")
                         .font(.caption2)
-                        .foregroundStyle(.white.opacity(0.68))
+                        .foregroundStyle(.secondary)
                 } else {
                     Text("正在准备 Sadan")
                         .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(.primary)
                     Text(status)
                         .font(.caption)
-                        .foregroundStyle(.white.opacity(0.78))
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -299,10 +294,10 @@ private struct ModelLoadingCard: View {
         .padding(.horizontal, 18)
         .padding(.vertical, 16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .stroke(Color.white.opacity(0.15), lineWidth: 0.5)
+                .stroke(Color.black.opacity(0.05), lineWidth: 0.5)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
