@@ -262,11 +262,20 @@ final class LocalModelEngine: ObservableObject {
             return try await #huggingFaceLoadModelContainer(configuration: configuration, progress: progressHandlers)
         } catch {
             let message = error.localizedDescription
-            guard message.contains("language_model.model.norm.weight") else {
+            // Strict MLX loading reports missing checkpoint tensors as:
+            // "Key <tensor-name> not found in Qwen35...". The previous
+            // recovery only matched the final model.norm tensor, so missing
+            // per-layer tensors (for example post_attention_layernorm) escaped
+            // recovery even though they indicate the same incomplete snapshot.
+            let isMissingQwenWeight =
+                message.contains("not found in Qwen35") ||
+                message.contains("not found in Qwen3.5") ||
+                message.contains("language_model.model.norm.weight")
+            guard isMissingQwenWeight else {
                 throw error
             }
 
-            modelLoadingStatus = "检测到模型权重文件不完整，正在修复缓存并重新下载…"
+            modelLoadingStatus = "检测到模型权重文件不完整，正在清理模型缓存并重新下载一次…"
             let cacheDirectory = FileManager.default.urls(
                 for: .cachesDirectory,
                 in: .userDomainMask
