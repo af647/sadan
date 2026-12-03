@@ -11,11 +11,6 @@ struct SadanApp: App {
         WindowGroup {
             ChatView()
                 .environmentObject(store)
-                .onAppear {
-                    if scenePhase == .active {
-                        store.checkForOfflineMessage()
-                    }
-                }
                 .onChange(of: scenePhase) { _, phase in
                     switch phase {
                     case .background:
@@ -24,7 +19,7 @@ struct SadanApp: App {
                             forKey: lastLeaveTimeKey
                         )
                     case .active:
-                        store.checkForOfflineMessage()
+                        break
                     case .inactive:
                         break
                     @unknown default:
