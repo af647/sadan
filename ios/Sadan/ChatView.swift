@@ -246,6 +246,7 @@ private struct EmptyConversationView: View {
     }
 }
 
+@MainActor
 private struct MessageRowView: View, Equatable {
     @EnvironmentObject private var store: ConversationStore
     let message: ChatMessage
