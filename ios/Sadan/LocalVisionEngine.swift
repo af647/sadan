@@ -100,13 +100,15 @@ final class LocalVisionEngine {
         onProgressChange?(1, "视觉模型已就绪，正在本机分析图片……")
         onStatusChange?("视觉模型已就绪，正在本机分析图片……")
         try Task.checkCancellation()
-        let input = UserInput(
-            prompt: .text(safePrompt),
-            images: [.url(imageURL)],
-            processing: .init(resize: .init(width: 1024, height: 1024))
-        )
-
         let stream = try await container.perform { context in
+            // Construct UserInput inside the @Sendable closure. UserInput is not
+            // Sendable in the pinned MLX release (it can contain MLXArray/AV assets),
+            // so do not capture it across the closure boundary.
+            let input = UserInput(
+                prompt: .text(safePrompt),
+                images: [.url(imageURL)],
+                processing: .init(resize: .init(width: 1024, height: 1024))
+            )
             let prepared = try await context.processor.prepare(input: input)
             return try MLXLMCommon.generate(
                 input: prepared,
