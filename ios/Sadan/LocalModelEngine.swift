@@ -176,6 +176,11 @@ final class LocalModelEngine: ObservableObject {
                     modelContainer,
                     instructions: SadanCore.modelInstructions,
                     history: transcript,
+                    // Qwen3.5 defaults to a reasoning-first response. MLX Swift LM 3.33.0
+                    // sends reasoning through a separate channel, while streamResponse()
+                    // exposes only answer text. Disable thinking so the model emits a
+                    // visible answer instead of spending its token budget silently reasoning.
+                    additionalContext: ["enable_thinking": false],
                     generateParameters: GenerateParameters(
                         maxTokens: maximumGeneratedTokens,
                         maxKVSize: maximumKVCacheTokens
