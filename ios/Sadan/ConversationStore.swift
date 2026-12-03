@@ -61,6 +61,7 @@ final class ConversationStore: ObservableObject {
         // Restore the local conversation before presenting the chat. Legacy archives
         // are migrated by the next atomic snapshot write.
         let needsMigration = load()
+        removeOrphanedImageAttachments()
         let insertedGreeting = insertProactiveGreetingIfNeeded()
         writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
         if (needsMigration || insertedGreeting) && !startupLoadFailed {
