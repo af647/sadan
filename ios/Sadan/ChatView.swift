@@ -7,6 +7,7 @@ import ImageIO
 struct ChatView: View {
     @EnvironmentObject private var store: ConversationStore
     @State private var showingMemories = false
+    @State private var showingNewConversationConfirmation = false
     @State private var showingImporter = false
     @State private var shareArchive: ShareableArchive?
 
@@ -26,6 +27,7 @@ struct ChatView: View {
             .toolbar(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView(
+                    onNewConversation: { showingNewConversationConfirmation = true },
                     onSettings: { showingMemories = true },
                     onImport: { showingImporter = true },
                     onExport: exportArchive
@@ -43,6 +45,14 @@ struct ChatView: View {
                 if notice.contains("失败") || notice.contains("错误") {
                     UINotificationFeedbackGenerator().notificationOccurred(.error)
                 }
+            }
+            .alert("开启新对话？", isPresented: $showingNewConversationConfirmation) {
+                Button("取消", role: .cancel) {}
+                Button("开启新对话", role: .destructive) {
+                    Task { await store.startNewConversation() }
+                }
+            } message: {
+                Text("当前对话会先保存到本机，然后清空当前窗口。")
             }
             .sheet(isPresented: $showingMemories) {
                 MemoriesView(
@@ -74,17 +84,29 @@ struct ChatView: View {
 }
 
 private struct ChatHeaderView: View {
+    let onNewConversation: () -> Void
     let onSettings: () -> Void
     let onImport: () -> Void
     let onExport: () -> Void
 
     var body: some View {
-        HStack {
-            Spacer(minLength: 44)
+        HStack(spacing: 0) {
+            Button(action: onNewConversation) {
+                Image(systemName: "square.and.pencil")
+                    .font(.system(size: 18))
+                    .foregroundStyle(.primary)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(SoftPressButtonStyle())
+            .accessibilityLabel("新建对话")
+
+            Spacer(minLength: 0)
             Text("Sadan")
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)
+
             Menu {
                 Button(action: onSettings) {
                     Label("设置与记忆", systemImage: "gearshape")
@@ -129,7 +151,7 @@ private struct ConversationMessagesView: View {
     var body: some View {
         Group {
             if store.messages.isEmpty {
-                EmptyConversationView()
+                EmptyConversationView(onSuggestion: { store.draft = $0 })
             } else {
                 messagesList
             }
@@ -186,24 +208,51 @@ private struct ConversationMessagesView: View {
 }
 
 private struct EmptyConversationView: View {
+    let onSuggestion: (String) -> Void
+
+    private let suggestions = ["给我讲个笑话", "陪我聊聊今天", "帮我整理一个想法"]
+
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 18) {
             Spacer()
-            Text("我在。")
-                .font(.body.weight(.semibold))
+            Text("S")
+                .font(.system(size: 82, weight: .medium, design: .rounded))
+                .foregroundStyle(Color(red: 0.0, green: 0.18, blue: 0.65))
+            Text("我是 Sadan，今天有什么可以帮你的？")
+                .font(.system(size: 17, weight: .medium))
                 .foregroundStyle(.primary)
-            Text("想说什么，就告诉我。")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 20)
+            VStack(spacing: 10) {
+                ForEach(suggestions, id: \\.self) { suggestion in
+                    Button {
+                        onSuggestion(suggestion)
+                    } label: {
+                        Text(suggestion)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 10)
+                            .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
+                    }
+                    .buttonStyle(SoftPressButtonStyle())
+                }
+            }
             Spacer()
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.vertical, 28)
     }
 }
 
-private struct MessageRowView: View {
+private struct MessageRowView: View, Equatable {
+    @EnvironmentObject private var store: ConversationStore
     let message: ChatMessage
     let showsCursor: Bool
+
+    static func == (lhs: MessageRowView, rhs: MessageRowView) -> Bool {
+        lhs.message == rhs.message && lhs.showsCursor == rhs.showsCursor
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 0) {
@@ -216,14 +265,23 @@ private struct MessageRowView: View {
                 } else {
                     MessageBubbleView(
                         message: message,
-                        isStreaming: showsCursor && !message.content.isEmpty
+                        isStreaming: showsCursor && !message.content.isEmpty,
+                        canRegenerate: store.canRegenerate(messageID: message.id),
+                        onRegenerate: { store.regenerate(messageID: message.id) },
+                        onDelete: {}
                     )
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
                 Spacer(minLength: 0)
-                MessageBubbleView(message: message, isStreaming: false)
-                    .frame(maxWidth: UIScreen.main.bounds.width * 0.75, alignment: .trailing)
+                MessageBubbleView(
+                    message: message,
+                    isStreaming: false,
+                    canRegenerate: false,
+                    onRegenerate: {},
+                    onDelete: { store.deleteMessage(id: message.id) }
+                )
+                .frame(maxWidth: UIScreen.main.bounds.width * 0.75, alignment: .trailing)
             }
         }
     }
@@ -232,6 +290,9 @@ private struct MessageRowView: View {
 private struct MessageBubbleView: View {
     let message: ChatMessage
     var isStreaming: Bool = false
+    let canRegenerate: Bool
+    let onRegenerate: () -> Void
+    let onDelete: () -> Void
     private var isUser: Bool { message.role == .user }
 
     var body: some View {
@@ -247,13 +308,7 @@ private struct MessageBubbleView: View {
             }
 
             if !message.content.isEmpty {
-                if isUser {
-                    Text(message.content)
-                        .font(.system(size: 16))
-                        .foregroundStyle(.primary)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-                } else if isStreaming {
+                if isUser || isStreaming {
                     Text(message.content)
                         .font(.system(size: 16))
                         .foregroundStyle(.primary)
@@ -271,12 +326,29 @@ private struct MessageBubbleView: View {
         .padding(.vertical, isUser ? 10 : 0)
         .padding(.horizontal, isUser ? 14 : 0)
         .background {
-            if isUser {
-                Color(uiColor: .secondarySystemBackground)
-            }
+            if isUser { Color(uiColor: .secondarySystemBackground) }
         }
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
+        .contextMenu {
+            Button {
+                UIPasteboard.general.string = message.content
+            } label: {
+                Label("复制文本", systemImage: "doc.on.doc")
+            }
+            .disabled(message.content.isEmpty)
+
+            if isUser {
+                Button(role: .destructive, action: onDelete) {
+                    Label("删除这条", systemImage: "trash")
+                }
+            } else {
+                Button(action: onRegenerate) {
+                    Label("重新生成", systemImage: "arrow.clockwise")
+                }
+                .disabled(!canRegenerate)
+            }
+        }
     }
 }
 
@@ -299,6 +371,13 @@ private struct ChatComposerView: View {
 
     var body: some View {
         VStack(spacing: 4) {
+            if store.isAnalyzingImage || isAnalyzingImage {
+                Text("Sadan 正在阅读图片…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
+            }
+
             if store.isDownloadingModel {
                 Text("Sadan 正在准备本地模型... \(Int((store.downloadProgress * 100).rounded()))%")
                     .font(.caption)
