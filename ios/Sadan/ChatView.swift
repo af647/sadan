@@ -15,7 +15,7 @@ struct ChatView: View {
         NavigationStack {
             ZStack {
                 ZStack {
-                    Color.white
+                    Color(uiColor: .systemBackground)
                 }
                 .ignoresSafeArea()
 
@@ -25,7 +25,6 @@ struct ChatView: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .toolbar(.hidden, for: .navigationBar)
-            .preferredColorScheme(.light)
             .safeAreaInset(edge: .top, spacing: 0) {
                 ChatHeaderView(
                     onSettings: { showingMemories = true },
@@ -67,7 +66,7 @@ struct ChatView: View {
                 ShareSheet(items: [archive.url])
             }
             .background {
-                Color.white.ignoresSafeArea()
+                Color(uiColor: .systemBackground).ignoresSafeArea()
             }
         }
     }
@@ -194,10 +193,10 @@ private struct EmptyConversationView: View {
         VStack(spacing: 8) {
             Spacer()
             Text("我在。")
-                .font(.system(size: 25, weight: .semibold))
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
             Text("想说什么，就告诉我。")
-                .font(.system(size: 14))
+                .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
         }
@@ -296,7 +295,7 @@ private struct MessageBubbleView: View {
     var body: some View {
         Group {
             bubbleText(cursorVisible: showsCursor)
-                .font(.system(size: 16, weight: .regular))
+                .font(.body)
                 .foregroundStyle(.primary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
@@ -314,43 +313,6 @@ private struct MessageBubbleView: View {
 
     private func bubbleText(cursorVisible: Bool) -> some View {
         Text(message.content + (cursorVisible ? "▌" : ""))
-    }
-}
-
-private struct ChatNoticeView: View {
-    @EnvironmentObject private var store: ConversationStore
-
-    var body: some View {
-        HStack(spacing: 7) {
-            if store.isAnalyzingImage {
-                if let progress = store.imageAnalysisProgress {
-                    ProgressView(value: progress)
-                        .tint(.secondary)
-                        .frame(width: 54)
-                    Text("\(Int((progress * 100).rounded()))%")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                } else {
-                    ProgressView()
-                        .tint(.secondary)
-                        .scaleEffect(0.78)
-                }
-                Text(store.imageAnalysisStatus.isEmpty ? "正在分析图片……" : store.imageAnalysisStatus)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            } else {
-                Text(store.notice)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 18)
-        .padding(.top, 4)
-        .padding(.bottom, 4)
     }
 }
 
@@ -376,37 +338,21 @@ private struct ChatComposerView: View {
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 10) {
-            Menu {
-                Button {
-                    showingPhotoPicker = true
-                } label: {
-                    Label("选择照片", systemImage: "photo")
-                }
-                Button {
-                    showingDocumentPicker = true
-                } label: {
-                    Label("选择文件", systemImage: "doc")
-                }
-                Divider()
-                Button(action: onImport) {
-                    Label("导入备份", systemImage: "square.and.arrow.down")
-                }
-                Button(action: onOpenMemories) {
-                    Label("管理记忆", systemImage: "brain")
-                }
+            Button {
+                showingPhotoPicker = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.system(size: 22, weight: .regular))
+                    .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 44, height: 44)
+                    .frame(width: 40, height: 44)
                     .contentShape(Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
             .disabled(isAnalyzingImage || store.isGenerating)
-            .accessibilityLabel("添加功能")
+            .accessibilityLabel("添加照片")
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
-                .font(.system(size: 17, weight: .regular))
+                .font(.body)
                 .lineSpacing(3)
                 .lineLimit(1...6)
                 .submitLabel(.send)
@@ -419,22 +365,26 @@ private struct ChatComposerView: View {
 
             Button(action: sendOrStop) {
                 Group {
-                    if isAnalyzingImage {
+                    if store.isGenerating || isAnalyzingImage {
                         Image(systemName: "stop.fill")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
                     } else {
-                        Image(systemName: store.isGenerating ? "stop.fill" : "arrow.up")
-                            .font(.system(size: 18, weight: .semibold))
+                        Image(systemName: "arrow.up")
+                            .font(.body.weight(.semibold))
                             .foregroundStyle(.white)
                     }
                 }
                 .frame(width: 44, height: 44)
-                .background(
-                    Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0)
-                        .opacity(sendIsDisabled ? 0.42 : 1),
-                    in: Circle()
-                )
+                .background {
+                    if store.isGenerating || isAnalyzingImage {
+                        RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.black)
+                    } else if hasDraft || selectedPhotoURL != nil {
+                        Circle().fill(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
+                    } else {
+                        Circle().fill(Color(uiColor: .systemGray4))
+                    }
+                }
                 .contentShape(Circle())
             }
             .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
@@ -446,12 +396,12 @@ private struct ChatComposerView: View {
         .padding(.trailing, 7)
         .padding(.vertical, 6)
         .background {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
                 .fill(Color(uiColor: .secondarySystemBackground))
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .strokeBorder(Color.black.opacity(0.06), lineWidth: 0.8)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .strokeBorder(Color(uiColor: .separator).opacity(0.25), lineWidth: 0.5)
         }
         .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
         .overlay(alignment: .topLeading) {
