@@ -83,13 +83,15 @@ final class ConversationStore: ObservableObject {
         let leaveTime = Date(timeIntervalSince1970: leaveTimestamp)
         let returnedAt = Date()
         let elapsed = returnedAt.timeIntervalSince(leaveTime)
-        guard elapsed >= 60 * 60, !messages.isEmpty else { return }
+        guard elapsed > 60 * 60, !messages.isEmpty else { return }
 
         let prompt: String
         if elapsed > 24 * 60 * 60 {
             prompt = "用户离开了超过一天，现在重新打开了应用。请结合你们之前真实的对话，自然、温暖地迎接他，可以略带撒娇地表达欢迎；不要声称你在后台真的思考或发送过消息，也不要编造他离开期间发生的事情。只回复一句简短、自然的中文。"
-        } else {
+        } else if elapsed < 24 * 60 * 60 {
             prompt = "用户离开了一个多小时，现在重新打开了应用。请结合你们之前真实的对话，自然地跟他打个招呼，或轻松问问刚刚去做什么了。不要声称你在后台真的思考或发送过消息，也不要编造他离开期间发生的事情。只回复一句简短、自然的中文。"
+        } else {
+            return
         }
 
         // This timestamp is only a presentation cue; leave/return bookkeeping uses UserDefaults.
