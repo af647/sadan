@@ -2,7 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 import PhotosUI
-import PDFKit
 import ImageIO
 
 struct ChatView: View {
@@ -33,10 +32,7 @@ struct ChatView: View {
                 )
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
-                ChatComposerView(
-                    onImport: { showingImporter = true },
-                    onOpenMemories: { showingMemories = true }
-                )
+                ChatComposerView()
             }
             .onChange(of: store.isGenerating) { wasGenerating, isGenerating in
                 if wasGenerating && !isGenerating {
@@ -306,10 +302,7 @@ private struct MessageBubbleView: View {
 
 private struct ChatComposerView: View {
     @EnvironmentObject private var store: ConversationStore
-    let onImport: () -> Void
-    let onOpenMemories: () -> Void
     @State private var showingPhotoPicker = false
-    @State private var showingDocumentPicker = false
     @State private var selectedPhotoItem: PhotosPickerItem?
     @State private var photoLoadTask: Task<Void, Never>?
     @State private var photoSelectionID = UUID()
@@ -480,13 +473,6 @@ private struct ChatComposerView: View {
                 }
             }
         }
-        .fileImporter(
-            isPresented: $showingDocumentPicker,
-            allowedContentTypes: [.plainText, .pdf],
-            allowsMultipleSelection: false
-        ) { result in
-            importTextDocument(result)
-        }
         .alert("附件提示", isPresented: Binding(
             get: { attachmentNotice != nil },
             set: { if !$0 { attachmentNotice = nil } }
@@ -523,53 +509,6 @@ private struct ChatComposerView: View {
 
     private var sendIsDisabled: Bool {
         isLoadingPhoto || (!store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil)
-    }
-
-    private func importTextDocument(_ result: Result<[URL], Error>) {
-        do {
-            guard let url = try result.get().first else { return }
-            let granted = url.startAccessingSecurityScopedResource()
-            defer { if granted { url.stopAccessingSecurityScopedResource() } }
-
-            let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-            let fileSize = (attributes[.size] as? NSNumber)?.intValue ?? 0
-            guard fileSize > 0, fileSize <= 12 * 1_024 * 1_024 else {
-                throw NSError(domain: "SadanAttachment", code: 4, userInfo: [NSLocalizedDescriptionKey: "文件为空或超过 12 MB，暂不支持导入。"])
-            }
-
-            let extracted: String
-            if url.pathExtension.lowercased() == "pdf" {
-                guard let document = PDFDocument(url: url) else {
-                    throw NSError(domain: "SadanAttachment", code: 1, userInfo: [NSLocalizedDescriptionKey: "无法读取这个 PDF 文件。"])
-                }
-                guard document.pageCount <= 200 else {
-                    throw NSError(domain: "SadanAttachment", code: 5, userInfo: [NSLocalizedDescriptionKey: "PDF 超过 200 页，请先拆分文件。"])
-                }
-                var pageText: [String] = []
-                var extractedCharacters = 0
-                for pageIndex in 0..<document.pageCount {
-                    guard let text = document.page(at: pageIndex)?.string else { continue }
-                    extractedCharacters += text.count
-                    guard extractedCharacters <= 12_000 else {
-                        throw NSError(domain: "SadanAttachment", code: 3, userInfo: [NSLocalizedDescriptionKey: "文件文字超过 12,000 字，请先精简文件。"])
-                    }
-                    pageText.append(text)
-                }
-                extracted = pageText.joined(separator: "\n")
-            } else {
-                extracted = try String(contentsOf: url, encoding: .utf8)
-            }
-
-            guard !extracted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw NSError(domain: "SadanAttachment", code: 2, userInfo: [NSLocalizedDescriptionKey: "文件中没有可读取的文字。"])
-            }
-            guard extracted.count <= 12000 else {
-                throw NSError(domain: "SadanAttachment", code: 3, userInfo: [NSLocalizedDescriptionKey: "文件文字超过 12,000 字，请先精简文件。"])
-            }
-            store.draft += (store.draft.isEmpty ? "" : "\n\n") + "请阅读并分析以下文件内容：\n\(extracted)"
-        } catch {
-            attachmentNotice = error.localizedDescription
-        }
     }
 
     private func sendMessage() {
