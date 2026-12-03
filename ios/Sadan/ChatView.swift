@@ -157,7 +157,7 @@ private struct ConversationMessagesView: View {
                         .id(message.id)
                     }
                 }
-                .padding(.horizontal, 16)
+                .padding(.horizontal, 20)
                 .padding(.vertical, 14)
                 .animation(
                     .spring(response: 0.4, dampingFraction: 0.7),
@@ -201,31 +201,16 @@ private struct EmptyConversationView: View {
 }
 
 private struct MessageRowView: View {
-    @EnvironmentObject private var store: ConversationStore
     let message: ChatMessage
     let showsCursor: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             if message.role == .assistant {
-                Circle()
-                    .fill(Color(red: 0.0, green: 0.18, blue: 0.65))
-                    .frame(width: 26, height: 26)
-                    .overlay(
-                        Text("S")
-                            .font(.caption.bold())
-                            .foregroundColor(.white)
-                    )
-
-                if showsCursor && message.content.isEmpty {
-                    ModelLoadingCard(
-                        status: store.modelLoadingStatus ?? "正在准备本地模型…",
-                        progress: store.downloadProgress,
-                        isDownloading: store.isDownloadingModel
-                    )
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if message.content.isEmpty && showsCursor {
+                    BlinkingCursor()
                 } else {
-                    MessageBubbleView(message: message, showsCursor: showsCursor)
+                    MessageBubbleView(message: message, showsCursor: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
@@ -237,47 +222,19 @@ private struct MessageRowView: View {
     }
 }
 
-private struct ModelLoadingCard: View {
-    let status: String
-    let progress: Double
-    let isDownloading: Bool
+private struct BlinkingCursor: View {
+    @State private var isVisible = true
 
     var body: some View {
-        Group {
-            if isDownloading {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        ProgressView()
-                            .controlSize(.small)
-                        Text("正在下载本地模型")
-                            .font(.body)
-                        Spacer()
-                        Text("\(Int((progress * 100).rounded()))%")
-                            .font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                    }
-                    ProgressView(value: progress)
-                        .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                    Text("首次下载约 2.4 GB，请保持 Wi-Fi 连接")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+        RoundedRectangle(cornerRadius: 2)
+            .fill(Color(uiColor: .systemGray3))
+            .frame(width: 8, height: 20)
+            .opacity(isVisible ? 1 : 0)
+            .onAppear {
+                withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
+                    isVisible = false
                 }
-                .padding(14)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            } else {
-                HStack(spacing: 8) {
-                    ProgressView()
-                        .controlSize(.small)
-                    Text("Sadan 正在思考…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityLabel(status.isEmpty ? "Sadan 正在思考" : status)
             }
-        }
     }
 }
 
@@ -328,174 +285,163 @@ private struct ChatComposerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 8) {
-            Button {
-                showingPhotoPicker = true
-            } label: {
-                Image(systemName: "plus")
-                    .font(.system(size: 20, weight: .medium))
-                    .foregroundStyle(.primary)
-                    .frame(width: 32, height: 32)
-                    .background(Color(uiColor: .systemBackground), in: Circle())
+        VStack(spacing: 4) {
+            if store.isDownloadingModel {
+                Text("Sadan 正在准备本地模型... \(Int((store.downloadProgress * 100).rounded()))%")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .center)
             }
-            .buttonStyle(SoftPressButtonStyle())
-            .disabled(isAnalyzingImage || store.isGenerating)
-            .accessibilityLabel("添加照片")
 
-            TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
-                .font(.system(size: 16))
-                .lineLimit(1...5)
-                .padding(.vertical, 8)
-                .submitLabel(.send)
-                .onSubmit(sendMessage)
+            HStack(alignment: .center, spacing: 8) {
+                Button {
+                    showingPhotoPicker = true
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 32, height: 32)
+                        .background(Color(uiColor: .systemBackground), in: Circle())
+                }
+                .buttonStyle(SoftPressButtonStyle())
                 .disabled(isAnalyzingImage || store.isGenerating)
-                .accessibilityLabel("发送给 Sadan 的消息")
-                .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
+                .accessibilityLabel("添加照片")
 
-            Button(action: sendOrStop) {
-                Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : "arrow.up")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 32, height: 32)
-                    .background(
-                        (hasDraft || selectedPhotoURL != nil)
-                            ? Color(red: 0.0, green: 0.18, blue: 0.65)
-                            : Color.gray
-                    )
-                    .clipShape(Circle())
-            }
-            .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
-            .buttonStyle(SoftPressButtonStyle())
-            .disabled(store.generationState == .stopping || sendIsDisabled)
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background {
-                    if store.isGenerating || isAnalyzingImage {
-                        RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.black)
-                    } else if hasDraft || selectedPhotoURL != nil {
-                        Circle().fill(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                    } else {
-                        Circle().fill(Color(uiColor: .systemGray4))
-                    }
+                TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
+                    .font(.system(size: 16))
+                    .lineLimit(1...5)
+                    .padding(.vertical, 8)
+                    .submitLabel(.send)
+                    .onSubmit(sendMessage)
+                    .disabled(isAnalyzingImage || store.isGenerating)
+                    .accessibilityLabel("发送给 Sadan 的消息")
+                    .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
+
+                Button(action: sendOrStop) {
+                    Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : "arrow.up")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 32, height: 32)
+                        .background(
+                            (hasDraft || selectedPhotoURL != nil)
+                                ? Color(red: 0.0, green: 0.18, blue: 0.65)
+                                : Color.gray
+                        )
+                        .clipShape(Circle())
                 }
-                .contentShape(Circle())
+                .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
+                .buttonStyle(SoftPressButtonStyle())
+                .disabled(store.generationState == .stopping || sendIsDisabled)
             }
-            .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
-            .buttonStyle(SoftPressButtonStyle())
-            .disabled(store.generationState == .stopping || sendIsDisabled)
-            .frame(width: 44, height: 44)
-        }
-        .padding(.leading, 8)
-        .padding(.trailing, 7)
-        .padding(.vertical, 6)
-        .background {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .fill(Color(uiColor: .secondarySystemBackground))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
-                .strokeBorder(Color(uiColor: .separator).opacity(0.25), lineWidth: 0.5)
-        }
-        .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
-        .overlay(alignment: .topLeading) {
-            if let selectedPhoto {
-                HStack(spacing: 6) {
-                    Image(uiImage: selectedPhoto)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: 42, height: 42)
-                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                    Text("发送后由本地视觉模型分析")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                    Button {
-                        self.selectedPhoto = nil
-                        if let selectedPhotoURL {
-                            try? FileManager.default.removeItem(at: selectedPhotoURL)
-                        }
-                        selectedPhotoURL = nil
-                        selectedPhotoItem = nil
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color(uiColor: .secondarySystemBackground))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .strokeBorder(Color(uiColor: .separator).opacity(0.25), lineWidth: 0.5)
+            }
+            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
+            .overlay(alignment: .topLeading) {
+                if let selectedPhoto {
+                    HStack(spacing: 6) {
+                        Image(uiImage: selectedPhoto)
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 42, height: 42)
+                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                        Text("发送后由本地视觉模型分析")
+                            .font(.caption2)
                             .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Button {
+                            self.selectedPhoto = nil
+                            if let selectedPhotoURL {
+                                try? FileManager.default.removeItem(at: selectedPhotoURL)
+                            }
+                            selectedPhotoURL = nil
+                            selectedPhotoItem = nil
+                        } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .foregroundStyle(.secondary)
+                        }
+                        .accessibilityLabel("移除图片")
                     }
-                    .accessibilityLabel("移除图片")
-                }
-                .padding(8)
-                .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .offset(y: -58)
-            }
-        }
-        .photosPicker(isPresented: $showingPhotoPicker, selection: $selectedPhotoItem, matching: .images)
-        .onChange(of: selectedPhotoItem) { _, item in
-            photoLoadTask?.cancel()
-            let selectionID = UUID()
-            photoSelectionID = selectionID
-            isLoadingPhoto = item != nil
-
-            guard let item else {
-                selectedPhoto = nil
-                if let selectedPhotoURL {
-                    try? FileManager.default.removeItem(at: selectedPhotoURL)
-                }
-                selectedPhotoURL = nil
-                return
-            }
-
-            photoLoadTask = Task {
-                do {
-                    guard let data = try await item.loadTransferable(type: Data.self) else {
-                        throw NSError(domain: "SadanAttachment", code: 6, userInfo: [NSLocalizedDescriptionKey: "无法读取所选图片。"])
-                    }
-                    guard data.count <= 40 * 1_024 * 1_024 else {
-                        throw NSError(domain: "SadanAttachment", code: 7, userInfo: [NSLocalizedDescriptionKey: "原始图片超过 40 MB，请选择较小的图片。"])
-                    }
-                    guard !Task.isCancelled, photoSelectionID == selectionID else { return }
-                    guard let (image, jpeg) = Self.makePreviewAndJPEG(from: data) else {
-                        throw NSError(domain: "SadanAttachment", code: 8, userInfo: [NSLocalizedDescriptionKey: "图片格式暂不支持或文件已损坏。"])
-                    }
-
-                    let directory = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("SadanAttachments", isDirectory: true)
-                    try FileManager.default.createDirectory(
-                        at: directory,
-                        withIntermediateDirectories: true
-                    )
-                    let imageURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
-                    try jpeg.write(to: imageURL, options: .atomic)
-
-                    guard !Task.isCancelled, photoSelectionID == selectionID else {
-                        try? FileManager.default.removeItem(at: imageURL)
-                        return
-                    }
-                    if let previousURL = selectedPhotoURL {
-                        try? FileManager.default.removeItem(at: previousURL)
-                    }
-                    selectedPhoto = image
-                    selectedPhotoURL = imageURL
-                    isLoadingPhoto = false
-                } catch is CancellationError {
-                    // A newer photo selection superseded this load.
-                    if photoSelectionID == selectionID { isLoadingPhoto = false }
-                } catch {
-                    guard photoSelectionID == selectionID else { return }
-                    isLoadingPhoto = false
-                    attachmentNotice = "图片暂时无法读取：\(error.localizedDescription)"
+                    .padding(8)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .offset(y: -58)
                 }
             }
-        }
-        .alert("附件提示", isPresented: Binding(
-            get: { attachmentNotice != nil },
-            set: { if !$0 { attachmentNotice = nil } }
-        )) {
-            Button("好", role: .cancel) { attachmentNotice = nil }
-        } message: {
-            Text(attachmentNotice ?? "")
+            .photosPicker(isPresented: $showingPhotoPicker, selection: $selectedPhotoItem, matching: .images)
+            .onChange(of: selectedPhotoItem) { _, item in
+                photoLoadTask?.cancel()
+                let selectionID = UUID()
+                photoSelectionID = selectionID
+                isLoadingPhoto = item != nil
+
+                guard let item else {
+                    selectedPhoto = nil
+                    if let selectedPhotoURL {
+                        try? FileManager.default.removeItem(at: selectedPhotoURL)
+                    }
+                    selectedPhotoURL = nil
+                    return
+                }
+
+                photoLoadTask = Task {
+                    do {
+                        guard let data = try await item.loadTransferable(type: Data.self) else {
+                            throw NSError(domain: "SadanAttachment", code: 6, userInfo: [NSLocalizedDescriptionKey: "无法读取所选图片。"])
+                        }
+                        guard data.count <= 40 * 1_024 * 1_024 else {
+                            throw NSError(domain: "SadanAttachment", code: 7, userInfo: [NSLocalizedDescriptionKey: "原始图片超过 40 MB，请选择较小的图片。"])
+                        }
+                        guard !Task.isCancelled, photoSelectionID == selectionID else { return }
+                        guard let (image, jpeg) = Self.makePreviewAndJPEG(from: data) else {
+                            throw NSError(domain: "SadanAttachment", code: 8, userInfo: [NSLocalizedDescriptionKey: "图片格式暂不支持或文件已损坏。"])
+                        }
+
+                        let directory = FileManager.default.temporaryDirectory
+                            .appendingPathComponent("SadanAttachments", isDirectory: true)
+                        try FileManager.default.createDirectory(
+                            at: directory,
+                            withIntermediateDirectories: true
+                        )
+                        let imageURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
+                        try jpeg.write(to: imageURL, options: .atomic)
+
+                        guard !Task.isCancelled, photoSelectionID == selectionID else {
+                            try? FileManager.default.removeItem(at: imageURL)
+                            return
+                        }
+                        if let previousURL = selectedPhotoURL {
+                            try? FileManager.default.removeItem(at: previousURL)
+                        }
+                        selectedPhoto = image
+                        selectedPhotoURL = imageURL
+                        isLoadingPhoto = false
+                    } catch is CancellationError {
+                        if photoSelectionID == selectionID { isLoadingPhoto = false }
+                    } catch {
+                        guard photoSelectionID == selectionID else { return }
+                        isLoadingPhoto = false
+                        attachmentNotice = "图片暂时无法读取：\(error.localizedDescription)"
+                    }
+                }
+            }
+            .alert("附件提示", isPresented: Binding(
+                get: { attachmentNotice != nil },
+                set: { if !$0 { attachmentNotice = nil } }
+            )) {
+                Button("好", role: .cancel) { attachmentNotice = nil }
+            } message: {
+                Text(attachmentNotice ?? "")
+            }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 8)
+        .padding(.top, 6)
         .padding(.bottom, 7)
         .background {
             Color(uiColor: .systemBackground)
