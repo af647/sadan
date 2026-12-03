@@ -221,11 +221,11 @@ final class ConversationStore: ObservableObject {
         messages.removeAll()
         draft = ""
         engine.resetSession()
-        removeOrphanedImageAttachments()
         let clearedSave = await flushPendingPersistence()
         if case .failed = clearedSave {
-            notice = "新对话已开启，但清空状态保存失败；请保持应用打开并重试。"
+            notice = "新对话已开启，但清空状态保存失败；旧图片文件暂时保留以防数据丢失。请保持应用打开并重试。"
         } else {
+            removeOrphanedImageAttachments()
             notice = "新对话已开启，旧记录已保存在本机。"
         }
     }
@@ -235,8 +235,13 @@ final class ConversationStore: ObservableObject {
               let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages.remove(at: index)
         engine.resetSession()
-        removeOrphanedImageAttachments()
-        queuePersistence()
+        Task { [weak self] in
+            guard let self else { return }
+            let result = await self.flushPendingPersistence()
+            if case .saved = result {
+                self.removeOrphanedImageAttachments()
+            }
+        }
     }
 
     func canRegenerate(messageID: UUID) -> Bool {
