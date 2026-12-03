@@ -148,8 +148,9 @@ final class LocalModelEngine: ObservableObject {
                 let configuration = ModelConfiguration(id: Self.modelID)
                 startDownloadProgressMonitoring()
                 hasAllocatedModelResources = true
-                let loadTask = Task<ModelContainer, Error> {
-                    try await #huggingFaceLoadModelContainer(configuration: configuration)
+                let loadTask = Task<ModelContainer, Error> { [weak self] in
+                    guard let self else { throw CancellationError() }
+                    return try await self.loadModelContainerWithRecovery(configuration: configuration)
                 }
                 modelLoadTask = loadTask
                 do {
@@ -238,6 +239,42 @@ final class LocalModelEngine: ObservableObject {
         }
     }
 
+
+    /// A missing final RMSNorm tensor after a download timeout usually indicates a stale or
+    /// incomplete Hugging Face snapshot. Clear only this model's repository cache and retry once.
+    private func loadModelContainerWithRecovery(
+        configuration: ModelConfiguration
+    ) async throws -> ModelContainer {
+        do {
+            return try await #huggingFaceLoadModelContainer(configuration: configuration)
+        } catch {
+            let message = error.localizedDescription
+            guard message.contains("language_model.model.norm.weight") else {
+                throw error
+            }
+
+            modelLoadingStatus = "检测到模型权重文件不完整，正在修复缓存并重新下载…"
+            let cacheDirectory = FileManager.default.urls(
+                for: .cachesDirectory,
+                in: .userDomainMask
+            )[0]
+            .appendingPathComponent("huggingface", isDirectory: true)
+            .appendingPathComponent("hub", isDirectory: true)
+            .appendingPathComponent(
+                "models--iktino--Qwen3.5-4B-MLX-4bit-text",
+                isDirectory: true
+            )
+
+            try await Task.detached(priority: .utility) {
+                if FileManager.default.fileExists(atPath: cacheDirectory.path) {
+                    try FileManager.default.removeItem(at: cacheDirectory)
+                }
+            }.value
+
+            try Task.checkCancellation()
+            return try await #huggingFaceLoadModelContainer(configuration: configuration)
+        }
+    }
 
     private func startDownloadProgressMonitoring() {
         downloadProgressTask?.cancel()
