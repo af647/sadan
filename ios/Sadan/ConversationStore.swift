@@ -71,6 +71,9 @@ final class ConversationStore: ObservableObject {
     /// Generates one foreground-only greeting when the app returns after a meaningful absence.
     /// The leave timestamp is persisted by SadanApp, so it survives process termination.
     func checkForOfflineMessage() {
+        // Disabled while local inference stability is being fixed. Never launch
+        // an unsolicited generation merely because the app returns to foreground.
+        return
         guard !isGenerating, !isAnalyzingImage else { return }
 
         let defaults = UserDefaults.standard
@@ -133,8 +136,8 @@ final class ConversationStore: ObservableObject {
 
         let recentMessages = messages
             .filter { $0.id != replyID && !$0.content.isEmpty }
-            .suffix(24)
-        var remainingHistoryCharacters = 6_000
+            .suffix(8)
+        var remainingHistoryCharacters = 2_000
         var transcript: [ChatMessage] = []
         for var message in recentMessages.reversed() {
             guard remainingHistoryCharacters > 0 else { break }
