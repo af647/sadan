@@ -206,22 +206,32 @@ private struct MessageRowView: View {
     let showsCursor: Bool
 
     var body: some View {
-        HStack(alignment: .bottom) {
+        HStack(alignment: .top, spacing: 10) {
             if message.role == .assistant {
+                Circle()
+                    .fill(Color(red: 0.0, green: 0.18, blue: 0.65))
+                    .frame(width: 26, height: 26)
+                    .overlay(
+                        Text("S")
+                            .font(.caption.bold())
+                            .foregroundColor(.white)
+                    )
+
                 if showsCursor && message.content.isEmpty {
                     ModelLoadingCard(
                         status: store.modelLoadingStatus ?? "正在准备本地模型…",
                         progress: store.downloadProgress,
                         isDownloading: store.isDownloadingModel
                     )
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
                     MessageBubbleView(message: message, showsCursor: showsCursor)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                Spacer(minLength: 44)
+                Spacer(minLength: 48)
                 MessageBubbleView(message: message, showsCursor: false)
+                    .padding(.top, 4)
             }
         }
     }
@@ -318,46 +328,49 @@ private struct ChatComposerView: View {
     }
 
     var body: some View {
-        HStack(alignment: .bottom, spacing: 10) {
+        HStack(alignment: .center, spacing: 8) {
             Button {
                 showingPhotoPicker = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 20, weight: .medium))
                     .foregroundStyle(.primary)
-                    .frame(width: 40, height: 44)
-                    .contentShape(Circle())
+                    .frame(width: 32, height: 32)
+                    .background(Color(uiColor: .systemBackground), in: Circle())
             }
             .buttonStyle(SoftPressButtonStyle())
             .disabled(isAnalyzingImage || store.isGenerating)
             .accessibilityLabel("添加照片")
 
             TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
-                .font(.body)
-                .lineSpacing(3)
-                .lineLimit(1...6)
+                .font(.system(size: 16))
+                .lineLimit(1...5)
+                .padding(.vertical, 8)
                 .submitLabel(.send)
                 .onSubmit(sendMessage)
                 .disabled(isAnalyzingImage || store.isGenerating)
                 .accessibilityLabel("发送给 Sadan 的消息")
                 .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
-                .frame(minHeight: 44, alignment: .center)
-                .padding(.vertical, 7)
 
             Button(action: sendOrStop) {
-                Group {
-                    if store.isGenerating || isAnalyzingImage {
-                        Image(systemName: "stop.fill")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                    } else {
-                        Image(systemName: "arrow.up")
-                            .font(.body.weight(.semibold))
-                            .foregroundStyle(.white)
-                    }
-                }
-                .frame(width: 44, height: 44)
-                .background {
+                Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : "arrow.up")
+                    .font(.system(size: 16, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 32, height: 32)
+                    .background(
+                        (hasDraft || selectedPhotoURL != nil)
+                            ? Color(red: 0.0, green: 0.18, blue: 0.65)
+                            : Color.gray
+                    )
+                    .clipShape(Circle())
+            }
+            .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
+            .buttonStyle(SoftPressButtonStyle())
+            .disabled(store.generationState == .stopping || sendIsDisabled)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background {
                     if store.isGenerating || isAnalyzingImage {
                         RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.black)
                     } else if hasDraft || selectedPhotoURL != nil {
