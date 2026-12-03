@@ -176,6 +176,7 @@ private struct ConversationMessagesView: View {
                             message: message,
                             showsCursor: store.isGenerating && message.id == store.messages.last?.id
                         )
+                        .equatable()
                         .id(message.id)
                     }
                 }
