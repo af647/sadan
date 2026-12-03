@@ -1,7 +1,7 @@
 import Foundation
 import Combine
 
-struct ChatMessage: Identifiable, Codable {
+struct ChatMessage: Identifiable, Codable, Equatable {
     enum Role: String, Codable { case user, assistant }
     var id: UUID = UUID()
     var role: Role
@@ -203,6 +203,60 @@ final class ConversationStore: ObservableObject {
         messages.append(ChatMessage(role: .assistant, content: safeAnalysis))
         queuePersistence()
         notice = "图片和视觉分析已保存在本机。"
+    }
+
+    /// Saves the current transcript before starting a clean conversation.
+    func startNewConversation() async {
+        guard !isGenerating, !isAnalyzingImage else {
+            notice = "请等当前回复或图片分析结束后再开启新对话。"
+            return
+        }
+
+        let currentSave = await flushPendingPersistence()
+        if case .failed = currentSave {
+            notice = "当前记录保存失败。为避免丢失内容，暂未清空对话。"
+            return
+        }
+
+        messages.removeAll()
+        draft = ""
+        engine.resetSession()
+        removeOrphanedImageAttachments()
+        let clearedSave = await flushPendingPersistence()
+        if case .failed = clearedSave {
+            notice = "新对话已开启，但清空状态保存失败；请保持应用打开并重试。"
+        } else {
+            notice = "新对话已开启，旧记录已保存在本机。"
+        }
+    }
+
+    func deleteMessage(id: UUID) {
+        guard !isGenerating, !isAnalyzingImage,
+              let index = messages.firstIndex(where: { $0.id == id }) else { return }
+        messages.remove(at: index)
+        engine.resetSession()
+        removeOrphanedImageAttachments()
+        queuePersistence()
+    }
+
+    func canRegenerate(messageID: UUID) -> Bool {
+        guard !isGenerating, !isAnalyzingImage,
+              let index = messages.firstIndex(where: { $0.id == messageID }),
+              index == messages.count - 1,
+              messages[index].role == .assistant,
+              index > 0 else { return false }
+        let previous = messages[index - 1]
+        return previous.role == .user && previous.imageURL == nil && !previous.content.isEmpty
+    }
+
+    func regenerate(messageID: UUID) {
+        guard canRegenerate(messageID: messageID),
+              let assistantIndex = messages.firstIndex(where: { $0.id == messageID }) else { return }
+        let userMessage = messages[assistantIndex - 1]
+        messages.removeSubrange((assistantIndex - 1)...assistantIndex)
+        engine.resetSession()
+        draft = userMessage.content
+        send()
     }
 
     func send() {
