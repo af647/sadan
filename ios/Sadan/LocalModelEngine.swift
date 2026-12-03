@@ -53,8 +53,8 @@ final class LocalModelEngine: ObservableObject {
     private var hasAllocatedModelResources = false
     private var turnsInSession = 0
     private let maximumTurnsPerSession = 8
-    private let maximumGeneratedTokens = 1_536
-    private let maximumKVCacheTokens = 8_192
+    private let maximumGeneratedTokens = 512
+    private let maximumKVCacheTokens = 2_048
 
     func resetSession() {
         let hadSession = session != nil
