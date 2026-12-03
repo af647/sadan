@@ -82,7 +82,7 @@ private struct ChatHeaderView: View {
         HStack {
             Spacer(minLength: 44)
             Text("Sadan")
-                .font(.headline)
+                .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.primary)
             Spacer(minLength: 0)
             Menu {
@@ -97,7 +97,7 @@ private struct ChatHeaderView: View {
                 }
             } label: {
                 Image(systemName: "gearshape")
-                    .font(.body.weight(.medium))
+                    .font(.system(size: 17))
                     .foregroundStyle(.primary)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
@@ -148,7 +148,7 @@ private struct ConversationMessagesView: View {
     private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 24) {
                     ForEach(store.messages) { message in
                         MessageRowView(
                             message: message,
@@ -205,65 +205,45 @@ private struct MessageRowView: View {
     let showsCursor: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 10) {
+        HStack(alignment: .top, spacing: 0) {
             if message.role == .assistant {
                 if message.content.isEmpty && showsCursor {
-                    BlinkingCursor()
+                    ProgressView()
+                        .controlSize(.small)
+                        .tint(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 } else {
-                    MessageBubbleView(message: message, showsCursor: false)
+                    MessageBubbleView(message: message)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             } else {
-                Spacer(minLength: 48)
-                MessageBubbleView(message: message, showsCursor: false)
-                    .padding(.top, 4)
+                Spacer(minLength: 0)
+                MessageBubbleView(message: message)
+                    .frame(maxWidth: UIScreen.main.bounds.width * 0.75, alignment: .trailing)
             }
         }
-    }
-}
-
-private struct BlinkingCursor: View {
-    @State private var isVisible = true
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 2)
-            .fill(Color(uiColor: .systemGray3))
-            .frame(width: 8, height: 20)
-            .opacity(isVisible ? 1 : 0)
-            .onAppear {
-                withAnimation(.easeInOut(duration: 0.6).repeatForever(autoreverses: true)) {
-                    isVisible = false
-                }
-            }
     }
 }
 
 private struct MessageBubbleView: View {
     let message: ChatMessage
-    let showsCursor: Bool
     private var isUser: Bool { message.role == .user }
 
     var body: some View {
-        Group {
-            bubbleText(cursorVisible: showsCursor)
-                .font(.body)
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(isUser ? 12 : 0)
-                .background {
-                    if isUser {
-                        RoundedRectangle(cornerRadius: 20, style: .continuous)
-                            .fill(Color(uiColor: .secondarySystemBackground))
-                    }
+        Text(message.content)
+            .font(.system(size: 16))
+            .foregroundStyle(.primary)
+            .textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.vertical, isUser ? 10 : 0)
+            .padding(.horizontal, isUser ? 14 : 0)
+            .background {
+                if isUser {
+                    Color(uiColor: .secondarySystemBackground)
                 }
-        }
-        .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
-        .padding(.vertical, 5)
-    }
-
-    private func bubbleText(cursorVisible: Bool) -> some View {
-        Text(message.content + (cursorVisible ? "▌" : ""))
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .frame(maxWidth: .infinity, alignment: isUser ? .trailing : .leading)
     }
 }
 
@@ -293,15 +273,15 @@ private struct ChatComposerView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
             }
 
-            HStack(alignment: .center, spacing: 8) {
+            HStack(alignment: .center, spacing: 12) {
                 Button {
                     showingPhotoPicker = true
                 } label: {
                     Image(systemName: "plus")
-                        .font(.system(size: 20, weight: .medium))
-                        .foregroundStyle(.primary)
+                        .font(.system(size: 20))
+                        .foregroundStyle(.secondary)
                         .frame(width: 32, height: 32)
-                        .background(Color(uiColor: .systemBackground), in: Circle())
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(SoftPressButtonStyle())
                 .disabled(isAnalyzingImage || store.isGenerating)
@@ -315,19 +295,19 @@ private struct ChatComposerView: View {
                     .onSubmit(sendMessage)
                     .disabled(isAnalyzingImage || store.isGenerating)
                     .accessibilityLabel("发送给 Sadan 的消息")
-                    .tint(Color(red: 0.0, green: 47.0 / 255.0, blue: 167.0 / 255.0))
 
                 Button(action: sendOrStop) {
                     Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : "arrow.up")
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(hasDraft || selectedPhotoURL != nil ? .white : .secondary)
                         .frame(width: 32, height: 32)
-                        .background(
-                            (hasDraft || selectedPhotoURL != nil)
-                                ? Color(red: 0.0, green: 0.18, blue: 0.65)
-                                : Color.gray
-                        )
-                        .clipShape(Circle())
+                        .background {
+                            Circle().fill(
+                                (hasDraft || selectedPhotoURL != nil)
+                                    ? Color(red: 0, green: 0.18, blue: 0.65)
+                                    : Color(uiColor: .systemGray5)
+                            )
+                        }
                 }
                 .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
                 .buttonStyle(SoftPressButtonStyle())
@@ -335,15 +315,15 @@ private struct ChatComposerView: View {
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
-            .background {
+            .background(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
                     .fill(Color(uiColor: .secondarySystemBackground))
-            }
-            .overlay {
+            )
+            .overlay(
                 RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .strokeBorder(Color(uiColor: .separator).opacity(0.25), lineWidth: 0.5)
-            }
-            .animation(.spring(response: 0.28, dampingFraction: 0.86), value: store.draft.isEmpty)
+                    .stroke(Color(uiColor: .separator).opacity(0.3), lineWidth: 0.5)
+            )
+            .animation(.easeInOut(duration: 0.2), value: store.draft.isEmpty)
             .overlay(alignment: .topLeading) {
                 if let selectedPhoto {
                     HStack(spacing: 6) {
@@ -441,8 +421,7 @@ private struct ChatComposerView: View {
             }
         }
         .padding(.horizontal, 16)
-        .padding(.top, 6)
-        .padding(.bottom, 7)
+        .padding(.bottom, 8)
         .background {
             Color(uiColor: .systemBackground)
                 .ignoresSafeArea(edges: .bottom)
