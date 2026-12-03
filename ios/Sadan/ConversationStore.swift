@@ -180,6 +180,13 @@ final class ConversationStore: ObservableObject {
             throw NSError(domain: "SadanImageMessage", code: 3,
                           userInfo: [NSLocalizedDescriptionKey: "本机历史记录已达到数量上限，请先导出备份。"])
         }
+        let addedCharacters = safeQuestion.count + safeAnalysis.count
+        let addedBytes = safeQuestion.utf8.count + safeAnalysis.utf8.count
+        guard totalStoredCharacters + addedCharacters <= ArchiveLimits.maximumTotalCharacters,
+              totalStoredUTF8Bytes + addedBytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            throw NSError(domain: "SadanImageMessage", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "本机历史记录容量已满，请先导出备份并整理旧对话。"])
+        }
 
         let directory = fileURL.deletingLastPathComponent()
             .appendingPathComponent("SadanAttachments", isDirectory: true)
