@@ -140,7 +140,7 @@ final class LocalModelEngine: ObservableObject {
             if stopRequestedGenerationID == generationID { return }
 
             if modelContainer == nil {
-                modelLoadingStatus = "正在连接 Hugging Face，并准备首次下载模型文件（约 2.4 GB）…"
+                modelLoadingStatus = "正在检查本地模型缓存…"
                 let configuration = ModelConfiguration(id: Self.modelID)
                 startDownloadProgressMonitoring()
                 hasAllocatedModelResources = true
@@ -172,18 +172,24 @@ final class LocalModelEngine: ObservableObject {
                     let role: Chat.Message.Role = message.role == .user ? .user : .assistant
                     return Chat.Message(role: role, content: message.content)
                 }
+                // Start with the checkpoint's own sampling configuration, then apply
+                // Qwen3.5's recommended non-thinking chat settings. This avoids the
+                // generic sampler defaults that can make casual conversation feel stiff.
+                var generationParameters = modelContainer.defaultGenerateParameters
+                generationParameters.maxTokens = maximumGeneratedTokens
+                generationParameters.maxKVSize = maximumKVCacheTokens
+                generationParameters.temperature = 0.7
+                generationParameters.topP = 0.8
+                generationParameters.topK = 20
+                generationParameters.presencePenalty = 0.5
+
                 session = ChatSession(
                     modelContainer,
                     instructions: SadanCore.modelInstructions,
                     history: transcript,
-                    generateParameters: GenerateParameters(
-                        maxTokens: maximumGeneratedTokens,
-                        maxKVSize: maximumKVCacheTokens
-                    ),
-                    // Qwen3.5 defaults to a reasoning-first response. MLX Swift LM 3.33.0
-                    // sends reasoning through a separate channel, while streamResponse()
-                    // exposes only answer text. Disable thinking so the model emits a
-                    // visible answer instead of spending its token budget silently reasoning.
+                    generateParameters: generationParameters,
+                    // Keep Qwen3.5 in direct-response mode so its visible answer
+                    // doesn't spend the token budget on a hidden reasoning channel.
                     additionalContext: ["enable_thinking": false]
                 )
             }
@@ -258,8 +264,8 @@ final class LocalModelEngine: ObservableObject {
             weights: { [weak self] _ in
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.downloadProgress = 0.99
-                    self.modelLoadingStatus = "下载完成，正在载入模型权重…"
+                    self.downloadProgress = 1
+                    self.modelLoadingStatus = "模型文件已就绪，正在载入模型权重…"
                 }
             }
         )
@@ -306,7 +312,7 @@ final class LocalModelEngine: ObservableObject {
     private func startDownloadProgressMonitoring() {
         downloadProgress = 0
         isDownloadingModel = true
-        modelLoadingStatus = "正在连接模型服务器…"
+        modelLoadingStatus = "正在检查本地模型缓存…"
     }
 
     private func stopDownloadProgressMonitoring(completed: Bool) {
