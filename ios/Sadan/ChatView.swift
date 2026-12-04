@@ -174,7 +174,7 @@ private struct ConversationMessagesView: View {
                     ForEach(store.messages) { message in
                         MessageRowView(
                             message: message,
-                            showsCursor: store.isGenerating && message.id == store.messages.last?.id
+                            showsCursor: (store.isGenerating || store.isAnalyzingImage) && message.id == store.messages.last?.id
                         )
                         .id(message.id)
                     }
@@ -350,10 +350,26 @@ private struct ChatComposerView: View {
     var body: some View {
         VStack(spacing: 4) {
             if store.isAnalyzingImage || isAnalyzingImage {
-                Text("Sadan 正在阅读图片…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .center)
+                VStack(spacing: 6) {
+                    Text(store.imageAnalysisStatus.isEmpty
+                         ? "Sadan 正在准备图片分析…"
+                         : store.imageAnalysisStatus)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .center)
+
+                    if let progress = store.imageAnalysisProgress {
+                        ProgressView(value: min(max(progress, 0), 1))
+                            .tint(Color(red: 0, green: 0.18, blue: 0.65))
+                            .animation(.linear(duration: 0.2), value: progress)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(.secondary)
+                    }
+                }
+                .padding(.horizontal, 4)
             }
 
             if store.isDownloadingModel {
@@ -565,29 +581,48 @@ private struct ChatComposerView: View {
             return
         }
 
-        isAnalyzingImage = true
         let question = store.draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let userQuestion = question.isEmpty ? "请描述这张图片。" : question
+        let pending: (replyID: UUID, imageURL: URL)
+        do {
+            // Put the image in the transcript immediately. A slow first-time model
+            // download must not make the user's attachment appear to have vanished.
+            pending = try store.beginImageConversation(
+                imageURL: imageURL,
+                question: userQuestion
+            )
+        } catch {
+            attachmentNotice = error.localizedDescription
+            return
+        }
+
+        isAnalyzingImage = true
         imageAnalysisTask = Task {
             defer {
                 isAnalyzingImage = false
                 imageAnalysisTask = nil
             }
             do {
-                let analysis = try await store.analyzeImage(at: imageURL, question: question)
-                try Task.checkCancellation()
-                let userQuestion = question.isEmpty ? "请描述这张图片。" : question
-                try store.addImageConversation(
-                    imageURL: imageURL,
-                    question: userQuestion,
-                    analysis: analysis
+                let analysis = try await store.analyzeImage(
+                    at: pending.imageURL,
+                    question: userQuestion
                 )
+                try Task.checkCancellation()
+                store.completeImageConversation(replyID: pending.replyID, analysis: analysis)
                 selectedPhoto = nil
                 selectedPhotoURL = nil
                 selectedPhotoItem = nil
                 try? FileManager.default.removeItem(at: imageURL)
             } catch is CancellationError {
-                // Keep the selected image and draft so the user can retry.
+                store.failImageConversation(
+                    replyID: pending.replyID,
+                    message: "图片分析已取消。图片仍保留在聊天记录中。"
+                )
             } catch {
+                store.failImageConversation(
+                    replyID: pending.replyID,
+                    message: "图片分析失败：\(error.localizedDescription)"
+                )
                 attachmentNotice = error.localizedDescription
             }
         }
