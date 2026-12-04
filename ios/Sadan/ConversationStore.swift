@@ -204,7 +204,7 @@ final class ConversationStore: ObservableObject {
     /// Runs image understanding locally after releasing the text model to reduce peak memory use.
     /// The caller should pass an app-owned, readable image file URL.
     func analyzeImage(at imageURL: URL, question: String) async throws -> String {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
             throw LocalVisionError.conversationBusy
         }
         try Task.checkCancellation()
@@ -255,7 +255,7 @@ final class ConversationStore: ObservableObject {
     /// Adds the user's image to the transcript before vision inference starts.
     /// This keeps the attachment visible even when the first model download takes time.
     func beginImageConversation(imageURL: URL, question: String) throws -> (replyID: UUID, imageURL: URL) {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
             throw LocalVisionError.conversationBusy
         }
         let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -896,8 +896,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func importArchive(from url: URL) {
-        guard !isGenerating, !isAnalyzingImage else {
-            notice = "请等当前回复或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+            notice = "请等当前回复、本地搜索或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
             return
         }
         do {
