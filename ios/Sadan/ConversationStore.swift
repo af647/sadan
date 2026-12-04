@@ -10,10 +10,46 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var imageURL: URL? = nil
 }
 
+enum MemorySource: String, Codable, Sendable {
+    case userConfirmed
+    case legacyUnverified
+
+    var displayLabel: String {
+        switch self {
+        case .userConfirmed: return "用户确认"
+        case .legacyUnverified: return "来源未标注"
+        }
+    }
+
+    var contextLabel: String {
+        switch self {
+        case .userConfirmed: return "用户明确确认的记忆"
+        case .legacyUnverified: return "旧版记录，来源未标注"
+        }
+    }
+}
+
 struct SadanMemory: Identifiable, Codable {
     var id: UUID = UUID()
     var content: String
     var createdAt: Date = Date()
+    var source: MemorySource = .userConfirmed
+}
+
+extension SadanMemory {
+    private enum CodingKeys: String, CodingKey {
+        case id, content, createdAt, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        content = try values.decode(String.self, forKey: .content)
+        createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        // Older local archives did not record provenance. Never upgrade those
+        // entries to user-confirmed facts merely because they were decoded.
+        source = try values.decodeIfPresent(MemorySource.self, forKey: .source) ?? .legacyUnverified
+    }
 }
 
 struct LocalArchive: Codable {
