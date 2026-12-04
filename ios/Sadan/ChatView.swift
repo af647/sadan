@@ -364,9 +364,11 @@ private struct ChatComposerView: View {
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                         Spacer(minLength: 8)
-                        Text("\(Int((store.downloadProgress * 100).rounded()))%")
-                            .font(.caption2.monospacedDigit())
-                            .foregroundStyle(.secondary)
+                        if store.modelLoadingStatus?.contains("检查本地模型缓存") != true {
+                            Text("\(Int((store.downloadProgress * 100).rounded()))%")
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
                     }
                     if store.downloadProgress > 0 || store.modelLoadingStatus?.contains("下载") == true {
                         ProgressView(value: min(max(store.downloadProgress, 0), 1))
