@@ -47,7 +47,7 @@ enum MemoryRetriever {
                 .split(whereSeparator: \.isWhitespace)
                 .joined(separator: " ")
             guard seenContent.insert(normalizedContent).inserted else { continue }
-            let line = "• \(item.memory.content)"
+            let line = "• [\(item.memory.source.contextLabel)] \(item.memory.content)"
             let separatorCount = selected.isEmpty ? 0 : 1
             guard usedCharacters + line.count + separatorCount <= maximumCharacters else {
                 continue

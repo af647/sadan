@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-struct ChatMessage: Identifiable, Codable, Equatable {
-    enum Role: String, Codable { case user, assistant }
+struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
+    enum Role: String, Codable, Sendable { case user, assistant }
     var id: UUID = UUID()
     var role: Role
     var content: String
@@ -10,10 +10,46 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var imageURL: URL? = nil
 }
 
-struct SadanMemory: Identifiable, Codable {
+enum MemorySource: String, Codable, Sendable, Equatable {
+    case userConfirmed
+    case legacyUnverified
+
+    var displayLabel: String {
+        switch self {
+        case .userConfirmed: return "用户确认"
+        case .legacyUnverified: return "来源未标注"
+        }
+    }
+
+    var contextLabel: String {
+        switch self {
+        case .userConfirmed: return "用户明确确认的记忆"
+        case .legacyUnverified: return "旧版记录，来源未标注"
+        }
+    }
+}
+
+struct SadanMemory: Identifiable, Codable, Sendable, Equatable {
     var id: UUID = UUID()
     var content: String
     var createdAt: Date = Date()
+    var source: MemorySource = .userConfirmed
+}
+
+extension SadanMemory {
+    private enum CodingKeys: String, CodingKey {
+        case id, content, createdAt, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        content = try values.decode(String.self, forKey: .content)
+        createdAt = try values.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
+        // Older local archives did not record provenance. Never upgrade those
+        // entries to user-confirmed facts merely because they were decoded.
+        source = try values.decodeIfPresent(MemorySource.self, forKey: .source) ?? .legacyUnverified
+    }
 }
 
 struct LocalArchive: Codable {
@@ -31,10 +67,13 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var isAnalyzingImage = false
     @Published private(set) var imageAnalysisStatus = ""
     @Published private(set) var imageAnalysisProgress: Double?
+    @Published private(set) var isRunningLocalTask = false
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
+    private let taskOrchestrator = LocalTaskOrchestrator()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
+    private let localTaskScheduler = LocalTaskScheduler()
     private var persistenceTimerTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
     private var persistenceVersion: UInt64 = 0
@@ -165,7 +204,7 @@ final class ConversationStore: ObservableObject {
     /// Runs image understanding locally after releasing the text model to reduce peak memory use.
     /// The caller should pass an app-owned, readable image file URL.
     func analyzeImage(at imageURL: URL, question: String) async throws -> String {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         try Task.checkCancellation()
@@ -216,7 +255,7 @@ final class ConversationStore: ObservableObject {
     /// Adds the user's image to the transcript before vision inference starts.
     /// This keeps the attachment visible even when the first model download takes time.
     func beginImageConversation(imageURL: URL, question: String) throws -> (replyID: UUID, imageURL: URL) {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -278,7 +317,7 @@ final class ConversationStore: ObservableObject {
     /// Persists an image-backed user message and its local vision response.
     /// The image is copied into Application Support so it remains visible after relaunch.
     func addImageConversation(imageURL: URL, question: String, analysis: String) throws {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -327,6 +366,10 @@ final class ConversationStore: ObservableObject {
             return
         }
 
+        if localTaskScheduler.isRunning {
+            await localTaskScheduler.cancelAndWait()
+        }
+
         let currentSave = await flushPendingPersistence()
         if case .failed = currentSave {
             notice = "当前记录保存失败。为避免丢失内容，暂未清空对话。"
@@ -346,7 +389,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMessage(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage,
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning,
               let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages.remove(at: index)
         engine.resetSession()
@@ -360,7 +403,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func canRegenerate(messageID: UUID) -> Bool {
-        guard !isGenerating, !isAnalyzingImage,
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning,
               let index = messages.firstIndex(where: { $0.id == messageID }),
               index == messages.count - 1,
               messages[index].role == .assistant,
@@ -387,7 +430,8 @@ final class ConversationStore: ObservableObject {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard engine.generationState == .idle,
               currentGenerationID == nil,
-              generationTask == nil else { return }
+              generationTask == nil,
+              !localTaskScheduler.isRunning else { return }
         guard !value.isEmpty else { return }
         guard value.count <= ArchiveLimits.maximumInputCharacters else {
             notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
@@ -403,6 +447,54 @@ final class ConversationStore: ObservableObject {
         }
         guard totalStoredUTF8Bytes + value.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
             notice = "本机记录已接近文件容量上限。请先导出备份并整理旧对话。"
+            return
+        }
+
+        if let request = LocalTaskCommand.parse(value) {
+            messages.append(ChatMessage(role: .user, content: value))
+            draft = ""
+            notice = "正在本机搜索记录…"
+            // Do not let the current search command match itself as conversation history.
+            let messageSnapshot = LocalTaskCommand.historySnapshot(from: messages)
+            let memorySnapshot = memories
+            guard localTaskScheduler.start(operation: { [weak self, taskOrchestrator] taskID in
+                defer { self?.isRunningLocalTask = false }
+                let taskReply: String
+                do {
+                    taskReply = try await taskOrchestrator.execute(
+                        request,
+                        messages: messageSnapshot,
+                        memories: memorySnapshot,
+                        grantedPermissions: [.readLocalArchive]
+                    ).formattedSummary
+                } catch is CancellationError {
+                    return
+                } catch {
+                    taskReply = "本地任务没有执行：\(error.localizedDescription)"
+                }
+
+                guard let self,
+                      self.localTaskScheduler.isCurrent(taskID),
+                      !Task.isCancelled else { return }
+
+                let resultFitsArchive =
+                    self.totalStoredCharacters + taskReply.count <= ArchiveLimits.maximumTotalCharacters &&
+                    self.totalStoredUTF8Bytes + taskReply.utf8.count <= ArchiveLimits.maximumTotalUTF8Bytes
+                let storedReply = resultFitsArchive
+                    ? taskReply
+                    : "搜索结果超出本机记录剩余容量，没有保存结果。请先整理记录后重试。"
+                self.messages.append(ChatMessage(role: .assistant, content: storedReply))
+                self.notice = resultFitsArchive
+                    ? "本地只读任务已完成；没有访问网络或修改记录。"
+                    : "本地搜索已执行，但结果没有写入历史记录。"
+                self.queuePersistence()
+            }) != nil else {
+                messages.removeLast()
+                draft = value
+                notice = "另一个本地任务正在运行，请稍后重试。"
+                return
+            }
+            isRunningLocalTask = true
             return
         }
 
@@ -601,8 +693,8 @@ final class ConversationStore: ObservableObject {
         let reservedCommandCharacters = command?.count ?? 0
         let reservedCommandBytes = command?.utf8.count ?? 0
         guard !value.isEmpty else { return notice }
-        guard !isGenerating, !isAnalyzingImage else {
-            notice = "请等当前回复或图片分析结束后再修改记忆。"
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
+            notice = "请等当前回复、本地搜索或图片分析结束后再修改记忆。"
             return notice
         }
         guard value.count <= ArchiveLimits.maximumMemoryCharacters else {
@@ -627,7 +719,7 @@ final class ConversationStore: ObservableObject {
             notice = "本机记录已达到字符或文件容量上限，请先导出备份并整理旧内容。"
             return notice
         }
-        let memory = SadanMemory(content: value)
+        let memory = SadanMemory(content: value, source: .userConfirmed)
         memories.append(memory)
         queuePersistence()
         notice = "记忆已添加，正在保存到本机。"
@@ -724,6 +816,7 @@ final class ConversationStore: ObservableObject {
             }
             memories[index].content = replacement
             memories[index].createdAt = Date()
+            memories[index].source = .userConfirmed
             queuePersistence()
             return "记忆已更新，正在保存到本机。"
         }
@@ -759,8 +852,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMemory(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage else {
-            notice = "请等当前回复或图片分析结束后再修改记忆。"
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
+            notice = "请等当前回复、本地搜索或图片分析结束后再修改记忆。"
             return
         }
         guard let index = memories.firstIndex(where: { $0.id == id }) else { return }
@@ -804,8 +897,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func importArchive(from url: URL) {
-        guard !isGenerating, !isAnalyzingImage else {
-            notice = "请等当前回复或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
+            notice = "请等当前回复、本地搜索或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
             return
         }
         do {
@@ -869,7 +962,7 @@ final class ConversationStore: ObservableObject {
             )
         }
         let memories = snapshot.memories.map {
-            SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt)
+            SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt, source: $0.source)
         }
         return LocalArchive(messages: messages, memories: memories, version: snapshot.version)
     }
@@ -932,7 +1025,7 @@ final class ConversationStore: ObservableObject {
                     imageURL: $0.imageURL
                 )
             },
-            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt) }
+            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt, source: $0.source) }
         )
     }
 
