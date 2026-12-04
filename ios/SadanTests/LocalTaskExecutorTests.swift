@@ -163,8 +163,8 @@ final class LocalTaskExecutorTests: XCTestCase {
         }
     }
 
-    func testPlannerCreatesOnlyOneAllowlistedReadOnlyStep() async throws {
-        try await MainActor.run {
+    func testPlannerCreatesOnlyOneAllowlistedReadOnlyStep() async {
+        await MainActor.run {
             let orchestrator = LocalTaskOrchestrator()
             let memoryRequest = LocalTaskRequest(scope: .memories, query: "记忆", maximumResults: 5)
             let conversationRequest = LocalTaskRequest(scope: .conversation, query: "对话", maximumResults: 5)
