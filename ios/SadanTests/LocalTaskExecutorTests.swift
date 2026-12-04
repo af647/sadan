@@ -216,6 +216,60 @@ final class LocalTaskExecutorTests: XCTestCase {
         }
     }
 
+
+    func testSearchCountsAllMatchesButRetainsOnlyNewestRequestedResults() async throws {
+        try await MainActor.run {
+            let executor = LocalTaskExecutor()
+            let memories = (0..<40).map { index in
+                SadanMemory(
+                    id: UUID(),
+                    content: "任务记录编号 \(index)",
+                    createdAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                    source: .userConfirmed
+                )
+            }
+
+            let result = try executor.execute(
+                LocalTaskRequest(scope: .memories, query: "任务记录", maximumResults: 2),
+                messages: [],
+                memories: memories
+            )
+
+            XCTAssertEqual(result.totalMatches, 40)
+            XCTAssertEqual(result.matches.count, 2)
+            XCTAssertEqual(result.matches.map(\.content), [
+                "任务记录编号 39",
+                "任务记录编号 38"
+            ])
+        }
+    }
+
+    func testEqualTimestampsUseStableNewestArchiveOrder() async throws {
+        try await MainActor.run {
+            let executor = LocalTaskExecutor()
+            let timestamp = Date(timeIntervalSince1970: 1_710_000_000)
+            let memories = ["第一条任务", "第二条任务", "第三条任务"].map { content in
+                SadanMemory(
+                    id: UUID(),
+                    content: content,
+                    createdAt: timestamp,
+                    source: .userConfirmed
+                )
+            }
+
+            let result = try executor.execute(
+                LocalTaskRequest(scope: .memories, query: "任务", maximumResults: 3),
+                messages: [],
+                memories: memories
+            )
+
+            XCTAssertEqual(result.matches.map(\.content), [
+                "第三条任务",
+                "第二条任务",
+                "第一条任务"
+            ])
+        }
+    }
 }
 
 
