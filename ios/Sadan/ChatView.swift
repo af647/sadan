@@ -621,7 +621,7 @@ private struct ChatComposerView: View {
             } catch {
                 store.failImageConversation(
                     replyID: pending.replyID,
-                    message: "图片分析失败：\\(error.localizedDescription)"
+                    message: "图片分析失败：\(error.localizedDescription)"
                 )
                 attachmentNotice = error.localizedDescription
             }
