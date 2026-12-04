@@ -72,7 +72,7 @@ Add typed tools, a bounded planner, execution budget, cancellation, result verif
 
 **Current implementation boundary:** the first orchestrator deterministically plans exactly one explicit read-only search step. It requires the scoped `readLocalArchive` permission, limits interactive execution to one step / five results / 120 query characters, and verifies tool output before it can enter chat history. It has no write, delete, network, or external-action capability. Multi-step planning and asynchronous cancellation are not claimed as implemented yet.
 
-**Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions. The current single-step foundation is covered by permission, budget, planner, and result-contract tests.
+**Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions. The current single-step foundation is covered by permission, budget, planner, result-contract, bounded-result, and deterministic-order tests.
 
 ### Workstream E — Multimodal perception
 
