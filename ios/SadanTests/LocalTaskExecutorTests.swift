@@ -54,8 +54,8 @@ final class LocalTaskExecutorTests: XCTestCase {
         }
     }
 
-    func testResultLimitIsEnforced() async {
-        await MainActor.run {
+    func testResultLimitIsEnforced() async throws {
+        try await MainActor.run {
             let executor = LocalTaskExecutor()
             XCTAssertThrowsError(
                 try executor.execute(
@@ -69,7 +69,7 @@ final class LocalTaskExecutorTests: XCTestCase {
         }
     }
 
-    func testEmptyAndOverlongQueriesAreRejected() async {
+    func testEmptyAndOverlongQueriesAreRejected() async throws {
         await MainActor.run {
             let executor = LocalTaskExecutor()
             XCTAssertThrowsError(
