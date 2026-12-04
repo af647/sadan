@@ -627,7 +627,7 @@ final class ConversationStore: ObservableObject {
             notice = "本机记录已达到字符或文件容量上限，请先导出备份并整理旧内容。"
             return notice
         }
-        let memory = SadanMemory(content: value)
+        let memory = SadanMemory(content: value, source: .userConfirmed)
         memories.append(memory)
         queuePersistence()
         notice = "记忆已添加，正在保存到本机。"
@@ -724,6 +724,7 @@ final class ConversationStore: ObservableObject {
             }
             memories[index].content = replacement
             memories[index].createdAt = Date()
+            memories[index].source = .userConfirmed
             queuePersistence()
             return "记忆已更新，正在保存到本机。"
         }
@@ -869,7 +870,7 @@ final class ConversationStore: ObservableObject {
             )
         }
         let memories = snapshot.memories.map {
-            SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt)
+            SadanMemory(id: $0.id, content: $0.content, createdAt: $0.createdAt, source: $0.source)
         }
         return LocalArchive(messages: messages, memories: memories, version: snapshot.version)
     }
@@ -932,7 +933,7 @@ final class ConversationStore: ObservableObject {
                     imageURL: $0.imageURL
                 )
             },
-            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt) }
+            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt, source: $0.source) }
         )
     }
 
