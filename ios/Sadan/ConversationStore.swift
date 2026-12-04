@@ -851,8 +851,8 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMemory(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage else {
-            notice = "请等当前回复或图片分析结束后再修改记忆。"
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+            notice = "请等当前回复、本地搜索或图片分析结束后再修改记忆。"
             return
         }
         guard let index = memories.firstIndex(where: { $0.id == id }) else { return }
