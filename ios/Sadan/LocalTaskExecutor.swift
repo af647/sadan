@@ -51,7 +51,6 @@ struct LocalTaskResult {
             + lines.joined(separator: "\n")
             + suffix
     }
-()
 }
 
 /// A narrow execution contract that can later host independently testable tools.
