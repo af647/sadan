@@ -39,7 +39,7 @@ final class LocalTaskCoordinator {
             } catch is CancellationError {
                 return
             } catch {
-                summary = "本地任务没有执行：\\(error.localizedDescription)"
+                summary = "本地任务没有执行：\(error.localizedDescription)"
             }
 
             guard let self,
