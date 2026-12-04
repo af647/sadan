@@ -10,7 +10,7 @@ struct ChatMessage: Identifiable, Codable, Equatable {
     var imageURL: URL? = nil
 }
 
-enum MemorySource: String, Codable, Sendable {
+enum MemorySource: String, Codable, Sendable, Equatable {
     case userConfirmed
     case legacyUnverified
 
