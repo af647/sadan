@@ -70,7 +70,7 @@ final class LocalTaskExecutorTests: XCTestCase {
     }
 
     func testEmptyAndOverlongQueriesAreRejected() async throws {
-        await MainActor.run {
+        try await MainActor.run {
             let executor = LocalTaskExecutor()
             XCTAssertThrowsError(
                 try executor.execute(
