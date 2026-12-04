@@ -173,18 +173,24 @@ final class LocalModelEngine: ObservableObject {
                     let role: Chat.Message.Role = message.role == .user ? .user : .assistant
                     return Chat.Message(role: role, content: message.content)
                 }
+                // Start with the checkpoint's own sampling configuration, then apply
+                // Qwen3.5's recommended non-thinking chat settings. This avoids the
+                // generic sampler defaults that can make casual conversation feel stiff.
+                var generationParameters = modelContainer.defaultGenerateParameters
+                generationParameters.maxTokens = maximumGeneratedTokens
+                generationParameters.maxKVSize = maximumKVCacheTokens
+                generationParameters.temperature = 0.7
+                generationParameters.topP = 0.8
+                generationParameters.topK = 20
+                generationParameters.presencePenalty = 0.5
+
                 session = ChatSession(
                     modelContainer,
                     instructions: SadanCore.modelInstructions,
                     history: transcript,
-                    generateParameters: GenerateParameters(
-                        maxTokens: maximumGeneratedTokens,
-                        maxKVSize: maximumKVCacheTokens
-                    ),
-                    // Qwen3.5 defaults to a reasoning-first response. MLX Swift LM 3.33.0
-                    // sends reasoning through a separate channel, while streamResponse()
-                    // exposes only answer text. Disable thinking so the model emits a
-                    // visible answer instead of spending its token budget silently reasoning.
+                    generateParameters: generationParameters,
+                    // Keep Qwen3.5 in direct-response mode so its visible answer
+                    // doesn't spend the token budget on a hidden reasoning channel.
                     additionalContext: ["enable_thinking": false]
                 )
             }
