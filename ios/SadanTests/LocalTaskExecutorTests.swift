@@ -121,4 +121,81 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertNil(LocalTaskCommand.parse("帮我找找我们聊过的黑紫色"))
     }
 
+    func testOrchestratorRequiresExplicitReadPermission() async throws {
+        try await MainActor.run {
+            let orchestrator = LocalTaskOrchestrator()
+            let request = LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5)
+
+            XCTAssertThrowsError(
+                try orchestrator.execute(
+                    request,
+                    messages: [],
+                    memories: [],
+                    grantedPermissions: []
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskOrchestrationError, .permissionDenied)
+            }
+        }
+    }
+
+    func testOrchestratorEnforcesExecutionBudgetBeforeCallingTool() async throws {
+        try await MainActor.run {
+            let orchestrator = LocalTaskOrchestrator()
+            let request = LocalTaskRequest(scope: .conversation, query: "任务执行", maximumResults: 3)
+            let budget = LocalTaskExecutionBudget(
+                maximumSteps: 1,
+                maximumResults: 2,
+                maximumQueryCharacters: 120
+            )
+
+            XCTAssertThrowsError(
+                try orchestrator.execute(
+                    request,
+                    messages: [],
+                    memories: [],
+                    grantedPermissions: [.readLocalArchive],
+                    budget: budget
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskOrchestrationError, .resultBudgetExceeded)
+            }
+        }
+    }
+
+    func testPlannerCreatesOnlyOneAllowlistedReadOnlyStep() async throws {
+        try await MainActor.run {
+            let orchestrator = LocalTaskOrchestrator()
+            let memoryRequest = LocalTaskRequest(scope: .memories, query: "记忆", maximumResults: 5)
+            let conversationRequest = LocalTaskRequest(scope: .conversation, query: "对话", maximumResults: 5)
+
+            let memoryPlan = orchestrator.plan(for: memoryRequest)
+            let conversationPlan = orchestrator.plan(for: conversationRequest)
+
+            XCTAssertEqual(memoryPlan.steps.count, 1)
+            XCTAssertEqual(memoryPlan.steps.first?.tool, .searchMemories)
+            XCTAssertEqual(memoryPlan.requiredPermissions, [.readLocalArchive])
+            XCTAssertEqual(conversationPlan.steps.count, 1)
+            XCTAssertEqual(conversationPlan.steps.first?.tool, .searchConversation)
+        }
+    }
+
+    func testOrchestratorExecutesExplicitLocalSearchWithinBudget() async throws {
+        try await MainActor.run {
+            let orchestrator = LocalTaskOrchestrator()
+            let memory = SadanMemory(content: "用户确认的黑紫色主题", source: .userConfirmed)
+            let request = LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5)
+
+            let result = try orchestrator.execute(
+                request,
+                messages: [],
+                memories: [memory],
+                grantedPermissions: [.readLocalArchive]
+            )
+
+            XCTAssertEqual(result.totalMatches, 1)
+            XCTAssertEqual(result.matches.first?.content, memory.content)
+        }
+    }
+
 }
