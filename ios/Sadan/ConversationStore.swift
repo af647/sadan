@@ -69,6 +69,7 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var imageAnalysisProgress: Double?
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
+    private let taskExecutor: any ToolExecuting = LocalTaskExecutor()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
     private var persistenceTimerTask: Task<Void, Never>?
@@ -442,6 +443,15 @@ final class ConversationStore: ObservableObject {
             return
         }
 
+        if let taskReply = handleLocalTaskCommand(value) {
+            messages.append(ChatMessage(role: .user, content: value))
+            messages.append(ChatMessage(role: .assistant, content: taskReply))
+            draft = ""
+            notice = "本地只读任务已完成；没有访问网络或修改记录。"
+            queuePersistence()
+            return
+        }
+
         if let memoryReply = handleMemoryCommand(value) {
             messages.append(ChatMessage(role: .user, content: value))
             messages.append(ChatMessage(role: .assistant, content: memoryReply))
@@ -706,6 +716,36 @@ final class ConversationStore: ObservableObject {
                      locale: Locale(identifier: "zh-Hans"))
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
+    }
+
+    /// Executes only explicit, allowlisted local read-only search commands.
+    /// Natural-language chat never triggers a tool implicitly.
+    private func handleLocalTaskCommand(_ message: String) -> String? {
+        let commands: [(prefix: String, scope: LocalTaskScope)] = [
+            ("本地搜索记忆：", .memories),
+            ("搜索本地记忆：", .memories),
+            ("本地搜索对话：", .conversation),
+            ("搜索本地对话：", .conversation)
+        ]
+        guard let command = commands.first(where: { message.hasPrefix($0.prefix) }) else {
+            return nil
+        }
+
+        let query = String(message.dropFirst(command.prefix.count))
+        do {
+            let request = LocalTaskRequest(
+                scope: command.scope,
+                query: query,
+                maximumResults: 5
+            )
+            return try taskExecutor.execute(
+                request,
+                messages: messages,
+                memories: memories
+            ).formattedSummary
+        } catch {
+            return "本地任务没有执行：\\(error.localizedDescription)"
+        }
     }
 
     private func handleMemoryCommand(_ message: String) -> String? {
