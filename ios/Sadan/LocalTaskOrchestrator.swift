@@ -7,6 +7,7 @@ enum LocalTaskPermission: String, Hashable, Sendable {
 enum LocalTaskTool: String, Sendable, Equatable {
     case searchMemories
     case searchConversation
+    case searchAll
 }
 
 struct LocalTaskStep: Sendable, Equatable {
@@ -71,6 +72,8 @@ struct LocalTaskOrchestrator: Sendable {
             tool = .searchMemories
         case .conversation:
             tool = .searchConversation
+        case .all:
+            tool = .searchAll
         }
 
         return LocalTaskPlan(
