@@ -67,6 +67,7 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var isAnalyzingImage = false
     @Published private(set) var imageAnalysisStatus = ""
     @Published private(set) var imageAnalysisProgress: Double?
+    @Published private(set) var isRunningLocalTask = false
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
     private let taskOrchestrator = LocalTaskOrchestrator()
@@ -85,7 +86,6 @@ final class ConversationStore: ObservableObject {
     var downloadProgress: Double { engine.downloadProgress }
     var isDownloadingModel: Bool { engine.isDownloadingModel }
     var isGenerating: Bool { engine.generationState != .idle }
-    var isRunningLocalTask: Bool { localTaskScheduler.isRunning }
 
     // Resolve the destination only; do not touch the filesystem during startup.
     private let fileURL = FileManager.default.urls(
@@ -457,6 +457,7 @@ final class ConversationStore: ObservableObject {
             let messageSnapshot = messages
             let memorySnapshot = memories
             guard localTaskScheduler.start(operation: { [weak self, taskOrchestrator] taskID in
+                defer { self?.isRunningLocalTask = false }
                 let taskReply: String
                 do {
                     taskReply = try await taskOrchestrator.execute(
@@ -492,6 +493,7 @@ final class ConversationStore: ObservableObject {
                 notice = "另一个本地任务正在运行，请稍后重试。"
                 return
             }
+            isRunningLocalTask = true
             return
         }
 
