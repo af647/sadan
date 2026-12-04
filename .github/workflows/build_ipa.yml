@@ -84,7 +84,7 @@ jobs:
           xcodebuild \
             -project ios/Sadan.xcodeproj \
             -scheme Sadan \
-            -configuration Debug \
+            -configuration Release \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/DeviceDerivedData \
             -disableAutomaticPackageResolution \
@@ -96,7 +96,7 @@ jobs:
       - name: Package unsigned IPA
         run: |
           set -euo pipefail
-          APP_PATH="build/DeviceDerivedData/Build/Products/Debug-iphoneos/Sadan.app"
+          APP_PATH="build/DeviceDerivedData/Build/Products/Release-iphoneos/Sadan.app"
           test -d "$APP_PATH"
           rm -rf Payload Sadan.ipa
           mkdir -p Payload
