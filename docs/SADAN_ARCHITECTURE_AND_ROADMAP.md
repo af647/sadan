@@ -68,7 +68,7 @@ Add versioned persona profile and ephemeral affect state. Add SQLite migrations 
 
 ### Workstream D — Authorized task execution
 
-Add typed tools, a bounded planner, execution budget, cancellation, result verification and task history. Start with local read-only file search and document creation. Ask for confirmation before any destructive or externally visible action.
+Add typed tools, a bounded planner, execution budget, cancellation, result verification and task history. Start with explicit, read-only local memory and conversation search, then local file search. Draft document creation may follow behind a separate write permission and clear user confirmation. Ask for confirmation before any destructive or externally visible action.
 
 **Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions.
 
@@ -108,7 +108,7 @@ After integration, perform a dedicated optimization and hardening pass:
 
 1. Finish cancellation and model-resource lifecycle, including safe text/vision model handoff and prevention of late replies.
 2. Establish typed memory provenance and backward-compatible archive migration before introducing automatic memory suggestions.
-3. Extract orchestration behind small protocols, then add a permission-aware local task registry, bounded planning, cancellation and result verification.
+3. Extract orchestration behind small protocols; establish the permission-aware local task registry with explicit read-only memory/conversation search first, then add bounded planning, cancellation and result verification.
 4. Add offline-first speech and document adapters after model/resource arbitration is reliable.
 5. Run integrated build, backup/import, cancellation and iPhone device regression tests continuously; reserve the dedicated latency, memory and UI optimization pass for the feature-complete candidate.
 
