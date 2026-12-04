@@ -744,7 +744,7 @@ final class ConversationStore: ObservableObject {
                 memories: memories
             ).formattedSummary
         } catch {
-            return "本地任务没有执行：\\(error.localizedDescription)"
+            return "本地任务没有执行：\(error.localizedDescription)"
         }
     }
 
