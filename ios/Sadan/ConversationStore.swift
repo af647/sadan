@@ -255,7 +255,7 @@ final class ConversationStore: ObservableObject {
     /// Adds the user's image to the transcript before vision inference starts.
     /// This keeps the attachment visible even when the first model download takes time.
     func beginImageConversation(imageURL: URL, question: String) throws -> (replyID: UUID, imageURL: URL) {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -389,7 +389,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMessage(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil,
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning,
               let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages.remove(at: index)
         engine.resetSession()
@@ -403,7 +403,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func canRegenerate(messageID: UUID) -> Bool {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil,
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning,
               let index = messages.firstIndex(where: { $0.id == messageID }),
               index == messages.count - 1,
               messages[index].role == .assistant,
@@ -690,7 +690,7 @@ final class ConversationStore: ObservableObject {
         let reservedCommandCharacters = command?.count ?? 0
         let reservedCommandBytes = command?.utf8.count ?? 0
         guard !value.isEmpty else { return notice }
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             notice = "请等当前回复、本地搜索或图片分析结束后再修改记忆。"
             return notice
         }
@@ -849,7 +849,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMemory(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             notice = "请等当前回复、本地搜索或图片分析结束后再修改记忆。"
             return
         }
@@ -894,7 +894,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func importArchive(from url: URL) {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             notice = "请等当前回复、本地搜索或图片分析结束后再导入备份，避免覆盖正在进行的操作。"
             return
         }
