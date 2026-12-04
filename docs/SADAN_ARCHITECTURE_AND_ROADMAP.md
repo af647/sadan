@@ -70,7 +70,9 @@ Add versioned persona profile and ephemeral affect state. Add SQLite migrations 
 
 Add typed tools, a bounded planner, execution budget, cancellation, result verification and task history. Start with explicit, read-only local memory and conversation search, then local file search. Draft document creation may follow behind a separate write permission and clear user confirmation. Ask for confirmation before any destructive or externally visible action.
 
-**Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions.
+**Current implementation boundary:** the first orchestrator deterministically plans exactly one explicit read-only search step. It requires the scoped `readLocalArchive` permission, limits interactive execution to one step / five results / 120 query characters, and verifies tool output before it can enter chat history. It has no write, delete, network, or external-action capability. Multi-step planning and asynchronous cancellation are not claimed as implemented yet.
+
+**Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions. The current single-step foundation is covered by permission, budget, planner, and result-contract tests.
 
 ### Workstream E — Multimodal perception
 
