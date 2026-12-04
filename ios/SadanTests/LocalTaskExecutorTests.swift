@@ -109,4 +109,16 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertEqual(memory.source, .legacyUnverified)
     }
 
+    func testOnlyExplicitLocalSearchCommandsAreParsed() {
+        let memoryRequest = LocalTaskCommand.parse("本地搜索记忆：黑紫色")
+        XCTAssertEqual(memoryRequest?.scope, .memories)
+        XCTAssertEqual(memoryRequest?.query, "黑紫色")
+
+        let conversationRequest = LocalTaskCommand.parse("搜索本地对话:任务执行")
+        XCTAssertEqual(conversationRequest?.scope, .conversation)
+        XCTAssertEqual(conversationRequest?.query, "任务执行")
+
+        XCTAssertNil(LocalTaskCommand.parse("帮我找找我们聊过的黑紫色"))
+    }
+
 }
