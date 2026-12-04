@@ -728,31 +728,18 @@ final class ConversationStore: ObservableObject {
 
     /// Executes only explicit, allowlisted local read-only search commands.
     /// Natural-language chat never triggers a tool implicitly.
+    /// Executes only commands parsed from an explicit, allowlisted local prefix.
+    /// Natural-language chat never triggers a tool implicitly.
     private func handleLocalTaskCommand(_ message: String) -> String? {
-        let commands: [(prefix: String, scope: LocalTaskScope)] = [
-            ("本地搜索记忆：", .memories),
-            ("搜索本地记忆：", .memories),
-            ("本地搜索对话：", .conversation),
-            ("搜索本地对话：", .conversation)
-        ]
-        guard let command = commands.first(where: { message.hasPrefix($0.prefix) }) else {
-            return nil
-        }
-
-        let query = String(message.dropFirst(command.prefix.count))
+        guard let request = LocalTaskCommand.parse(message) else { return nil }
         do {
-            let request = LocalTaskRequest(
-                scope: command.scope,
-                query: query,
-                maximumResults: 5
-            )
             return try taskExecutor.execute(
                 request,
                 messages: messages,
                 memories: memories
             ).formattedSummary
         } catch {
-            return "本地任务没有执行：\(error.localizedDescription)"
+            return "本地任务没有执行：\\(error.localizedDescription)"
         }
     }
 
