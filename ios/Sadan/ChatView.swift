@@ -151,7 +151,7 @@ private struct ConversationMessagesView: View {
     var body: some View {
         Group {
             if store.messages.isEmpty {
-                EmptyConversationView(onSuggestion: { store.draft = $0 })
+                EmptyConversationView()
             } else {
                 messagesList
             }
@@ -179,15 +179,16 @@ private struct ConversationMessagesView: View {
                         .id(message.id)
                     }
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, 14)
-                .padding(.bottom, 28)
+                .padding(.horizontal, 24)
+                .padding(.top, 18)
+                .padding(.bottom, 36)
                 .animation(
                     .spring(response: 0.4, dampingFraction: 0.7),
                     value: store.messages.count
                 )
             }
             .scrollIndicators(.hidden)
+            .defaultScrollAnchor(.bottom)
             .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollToLatest(using: proxy)
@@ -208,39 +209,19 @@ private struct ConversationMessagesView: View {
 }
 
 private struct EmptyConversationView: View {
-    let onSuggestion: (String) -> Void
-
-    private let suggestions = ["给我讲个笑话", "陪我聊聊今天", "帮我整理一个想法"]
-
     var body: some View {
-        VStack(spacing: 18) {
+        VStack(spacing: 12) {
             Spacer()
-            Text("S")
-                .font(.system(size: 82, weight: .medium, design: .rounded))
-                .foregroundStyle(Color(red: 0.0, green: 0.18, blue: 0.65))
-            Text("我是 Sadan，今天有什么可以帮你的？")
-                .font(.system(size: 17, weight: .medium))
+            Text("我在。")
+                .font(.system(size: 22, weight: .semibold))
                 .foregroundStyle(.primary)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 20)
-            VStack(spacing: 10) {
-                ForEach(suggestions, id: \.self) { suggestion in
-                    Button {
-                        onSuggestion(suggestion)
-                    } label: {
-                        Text(suggestion)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(.primary)
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
-                            .background(Color(uiColor: .secondarySystemBackground), in: Capsule())
-                    }
-                    .buttonStyle(SoftPressButtonStyle())
-                }
-            }
+            Text("这里是只属于我们的对话空间。")
+                .font(.system(size: 14))
+                .foregroundStyle(.secondary)
             Spacer()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.horizontal, 24)
         .padding(.vertical, 28)
     }
 }
@@ -319,8 +300,9 @@ private struct MessageBubbleView: View {
                 }
             }
         }
-        .padding(.vertical, isUser ? 10 : 0)
-        .padding(.horizontal, isUser ? 14 : 0)
+        .padding(.vertical, isUser ? 10 : 6)
+        .padding(.horizontal, isUser ? 14 : 12)
+        .lineSpacing(3)
         .background {
             if isUser { Color(uiColor: .secondarySystemBackground) }
         }
