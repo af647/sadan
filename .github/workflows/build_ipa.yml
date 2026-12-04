@@ -3,7 +3,7 @@ name: Build Sadan IPA
 # Build the IPA on updates to the main development branch; manual dispatch remains available.
 concurrency:
   group: sadan-ios-compile-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   push:
