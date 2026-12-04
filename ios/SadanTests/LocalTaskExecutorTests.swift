@@ -96,21 +96,21 @@ final class LocalTaskExecutorTests: XCTestCase {
     }
 
     func testSearchCountsAllMatchesButRetainsOnlyNewestRequestedResults() async throws {
-        let memories = (0..<40).map { index in SadanMemory(content: "任务记录编号 \\(index)", createdAt: Date(timeIntervalSince1970: TimeInterval(index))) }
+        let memories = (0..<40).map { index in SadanMemory(content: "任务记录编号 \(index)", createdAt: Date(timeIntervalSince1970: TimeInterval(index))) }
         let result = try await LocalTaskExecutor().execute(LocalTaskRequest(scope: .memories, query: "任务记录", maximumResults: 2), messages: [], memories: memories)
         XCTAssertEqual(result.totalMatches, 40)
-        XCTAssertEqual(result.matches.map(\\.content), ["任务记录编号 39", "任务记录编号 38"])
+        XCTAssertEqual(result.matches.map(\.content), ["任务记录编号 39", "任务记录编号 38"])
     }
 
     func testEqualTimestampsUseStableNewestArchiveOrder() async throws {
         let timestamp = Date(timeIntervalSince1970: 1_710_000_000)
         let memories = ["第一条任务", "第二条任务", "第三条任务"].map { SadanMemory(content: $0, createdAt: timestamp) }
         let result = try await LocalTaskExecutor().execute(LocalTaskRequest(scope: .memories, query: "任务", maximumResults: 3), messages: [], memories: memories)
-        XCTAssertEqual(result.matches.map(\\.content), ["第三条任务", "第二条任务", "第一条任务"])
+        XCTAssertEqual(result.matches.map(\.content), ["第三条任务", "第二条任务", "第一条任务"])
     }
 
     func testPreCancelledSearchStopsBeforeScanningArchive() async {
-        let memories = (0..<20_000).map { index in SadanMemory(content: "大量任务记录 \\(index)") }
+        let memories = (0..<20_000).map { index in SadanMemory(content: "大量任务记录 \(index)") }
         let task = Task {
             try await LocalTaskExecutor().execute(LocalTaskRequest(scope: .memories, query: "任务", maximumResults: 5), messages: [], memories: memories)
         }
@@ -120,7 +120,7 @@ final class LocalTaskExecutorTests: XCTestCase {
             XCTFail("Expected cancellation")
         } catch is CancellationError {
             // Expected.
-        } catch { XCTFail("Unexpected error: \\(error)") }
+        } catch { XCTFail("Unexpected error: \(error)") }
     }
 }
 
