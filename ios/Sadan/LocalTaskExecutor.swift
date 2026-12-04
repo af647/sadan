@@ -5,11 +5,13 @@ import Foundation
 enum LocalTaskScope: String, Sendable, Equatable {
     case memories
     case conversation
+    case all
 
     var displayName: String {
         switch self {
         case .memories: return "本地记忆"
         case .conversation: return "本地对话"
+        case .all: return "本地记忆与对话"
         }
     }
 }
@@ -31,7 +33,11 @@ enum LocalTaskCommand {
         ("本地搜索对话：", .conversation),
         ("本地搜索对话:", .conversation),
         ("搜索本地对话：", .conversation),
-        ("搜索本地对话:", .conversation)
+        ("搜索本地对话:", .conversation),
+        ("本地搜索全部：", .all),
+        ("本地搜索全部:", .all),
+        ("搜索本地全部：", .all),
+        ("搜索本地全部:", .all)
     ]
 
     static func parse(_ message: String, maximumResults: Int = 5) -> LocalTaskRequest? {
@@ -152,6 +158,39 @@ actor LocalTaskExecutor: ToolExecuting {
                 )
             }
         case .conversation:
+            for (index, message) in messages.enumerated() {
+                if index.isMultiple(of: 64) { try Task.checkCancellation() }
+                guard message.content.localizedCaseInsensitiveContains(query) else { continue }
+                totalMatches += 1
+                Self.retainNewest(
+                    Candidate(
+                        date: message.createdAt,
+                        sourceIndex: index,
+                        content: message.content,
+                        sourceLabel: message.role == .user ? "用户" : "Sadan"
+                    ),
+                    in: &newestCandidates,
+                    limit: request.maximumResults
+                )
+            }
+        case .all:
+            // Use one deterministic index space across both collections so equal
+            // timestamps have a stable order (memories follow conversation rows).
+            for (index, memory) in memories.enumerated() {
+                if index.isMultiple(of: 64) { try Task.checkCancellation() }
+                guard memory.content.localizedCaseInsensitiveContains(query) else { continue }
+                totalMatches += 1
+                Self.retainNewest(
+                    Candidate(
+                        date: memory.createdAt,
+                        sourceIndex: messages.count + index,
+                        content: memory.content,
+                        sourceLabel: memory.source.displayLabel
+                    ),
+                    in: &newestCandidates,
+                    limit: request.maximumResults
+                )
+            }
             for (index, message) in messages.enumerated() {
                 if index.isMultiple(of: 64) { try Task.checkCancellation() }
                 guard message.content.localizedCaseInsensitiveContains(query) else { continue }
