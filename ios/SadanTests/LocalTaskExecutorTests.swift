@@ -129,3 +129,42 @@ private struct InvalidLocalTaskExecutor: ToolExecuting {
         LocalTaskResult(scope: .conversation, query: "unexpected", matches: [], totalMatches: 0)
     }
 }
+
+
+@MainActor
+final class LocalTaskSchedulerTests: XCTestCase {
+    func testSchedulerRejectsOverlappingTasksAndReturnsToIdle() async {
+        let scheduler = LocalTaskScheduler()
+        let startedID = scheduler.start { _ in
+            await Task.yield()
+        }
+        XCTAssertNotNil(startedID)
+        XCTAssertTrue(scheduler.isRunning)
+        XCTAssertNil(scheduler.start { _ in })
+        while scheduler.isRunning {
+            await Task.yield()
+        }
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertEqual(scheduler.state, .idle)
+    }
+
+    func testCancelAndWaitTransitionsThroughCancellationAndCleansUp() async {
+        let scheduler = LocalTaskScheduler()
+        var observedCancellation = false
+        let startedID = scheduler.start { _ in
+            do {
+                try await Task.sleep(for: .seconds(60))
+            } catch {
+                observedCancellation = Task.isCancelled
+            }
+        }
+        XCTAssertNotNil(startedID)
+        XCTAssertTrue(scheduler.isRunning)
+
+        await scheduler.cancelAndWait()
+
+        XCTAssertTrue(observedCancellation)
+        XCTAssertFalse(scheduler.isRunning)
+        XCTAssertEqual(scheduler.state, .idle)
+    }
+}
