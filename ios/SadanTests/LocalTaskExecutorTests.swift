@@ -1,87 +1,96 @@
 import XCTest
 @testable import Sadan
 
-@MainActor
 final class LocalTaskExecutorTests: XCTestCase {
-    private let executor = LocalTaskExecutor()
-
-    func testMemorySearchPreservesProvenanceAndReturnsNewestFirst() throws {
-        let older = SadanMemory(
-            id: UUID(),
-            content: "喜欢黑紫色主题",
-            createdAt: Date(timeIntervalSince1970: 1_700_000_000),
-            source: .legacyUnverified
-        )
-        let newer = SadanMemory(
-            id: UUID(),
-            content: "喜欢简约的黑紫色界面",
-            createdAt: Date(timeIntervalSince1970: 1_710_000_000),
-            source: .userConfirmed
-        )
-
-        let result = try executor.execute(
-            LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5),
-            messages: [],
-            memories: [older, newer]
-        )
-
-        XCTAssertEqual(result.totalMatches, 2)
-        XCTAssertEqual(result.matches.count, 2)
-        XCTAssertEqual(result.matches.first?.content, newer.content)
-        XCTAssertEqual(result.matches.first?.sourceLabel, "用户确认")
-        XCTAssertEqual(result.matches.last?.sourceLabel, "来源未标注")
-    }
-
-    func testConversationSearchReturnsOnlyMatchingMessages() throws {
-        let matching = ChatMessage(
-            role: .user,
-            content: "我们之后继续完善本地任务执行",
-            createdAt: Date(timeIntervalSince1970: 1_710_000_000)
-        )
-        let unrelated = ChatMessage(role: .assistant, content: "今天天气不错")
-
-        let result = try executor.execute(
-            LocalTaskRequest(scope: .conversation, query: "任务执行", maximumResults: 5),
-            messages: [unrelated, matching],
-            memories: []
-        )
-
-        XCTAssertEqual(result.totalMatches, 1)
-        XCTAssertEqual(result.matches.first?.content, matching.content)
-        XCTAssertEqual(result.matches.first?.sourceLabel, "用户")
-    }
-
-    func testResultLimitIsEnforced() {
-        XCTAssertThrowsError(
-            try executor.execute(
-                LocalTaskRequest(scope: .memories, query: "测试", maximumResults: 11),
-                messages: [],
-                memories: []
+    func testMemorySearchPreservesProvenanceAndReturnsNewestFirst() async throws {
+        try await MainActor.run {
+            let executor = LocalTaskExecutor()
+            let older = SadanMemory(
+                id: UUID(),
+                content: "喜欢黑紫色主题",
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000),
+                source: .legacyUnverified
             )
-        ) { error in
-            XCTAssertEqual(error as? LocalTaskError, .invalidResultLimit)
+            let newer = SadanMemory(
+                id: UUID(),
+                content: "喜欢简约的黑紫色界面",
+                createdAt: Date(timeIntervalSince1970: 1_710_000_000),
+                source: .userConfirmed
+            )
+
+            let result = try executor.execute(
+                LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5),
+                messages: [],
+                memories: [older, newer]
+            )
+
+            XCTAssertEqual(result.totalMatches, 2)
+            XCTAssertEqual(result.matches.count, 2)
+            XCTAssertEqual(result.matches.first?.content, newer.content)
+            XCTAssertEqual(result.matches.first?.sourceLabel, "用户确认")
+            XCTAssertEqual(result.matches.last?.sourceLabel, "来源未标注")
         }
     }
 
-    func testEmptyAndOverlongQueriesAreRejected() {
-        XCTAssertThrowsError(
-            try executor.execute(
-                LocalTaskRequest(scope: .memories, query: "   ", maximumResults: 5),
-                messages: [],
-                memories: []
+    func testConversationSearchReturnsOnlyMatchingMessages() async throws {
+        try await MainActor.run {
+            let executor = LocalTaskExecutor()
+            let matching = ChatMessage(
+                role: .user,
+                content: "我们之后继续完善本地任务执行",
+                createdAt: Date(timeIntervalSince1970: 1_710_000_000)
             )
-        ) { error in
-            XCTAssertEqual(error as? LocalTaskError, .emptyQuery)
-        }
+            let unrelated = ChatMessage(role: .assistant, content: "今天天气不错")
 
-        XCTAssertThrowsError(
-            try executor.execute(
-                LocalTaskRequest(scope: .conversation, query: String(repeating: "字", count: 121), maximumResults: 5),
-                messages: [],
+            let result = try executor.execute(
+                LocalTaskRequest(scope: .conversation, query: "任务执行", maximumResults: 5),
+                messages: [unrelated, matching],
                 memories: []
             )
-        ) { error in
-            XCTAssertEqual(error as? LocalTaskError, .queryTooLong)
+
+            XCTAssertEqual(result.totalMatches, 1)
+            XCTAssertEqual(result.matches.first?.content, matching.content)
+            XCTAssertEqual(result.matches.first?.sourceLabel, "用户")
+        }
+    }
+
+    func testResultLimitIsEnforced() async {
+        await MainActor.run {
+            let executor = LocalTaskExecutor()
+            XCTAssertThrowsError(
+                try executor.execute(
+                    LocalTaskRequest(scope: .memories, query: "测试", maximumResults: 11),
+                    messages: [],
+                    memories: []
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskError, .invalidResultLimit)
+            }
+        }
+    }
+
+    func testEmptyAndOverlongQueriesAreRejected() async {
+        await MainActor.run {
+            let executor = LocalTaskExecutor()
+            XCTAssertThrowsError(
+                try executor.execute(
+                    LocalTaskRequest(scope: .memories, query: "   ", maximumResults: 5),
+                    messages: [],
+                    memories: []
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskError, .emptyQuery)
+            }
+
+            XCTAssertThrowsError(
+                try executor.execute(
+                    LocalTaskRequest(scope: .conversation, query: String(repeating: "字", count: 121), maximumResults: 5),
+                    messages: [],
+                    memories: []
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskError, .queryTooLong)
+            }
         }
     }
 }
