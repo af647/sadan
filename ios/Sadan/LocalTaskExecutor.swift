@@ -44,6 +44,12 @@ enum LocalTaskCommand {
             maximumResults: maximumResults
         )
     }
+
+    /// The caller has already appended the explicit search command to the transcript.
+    /// Exclude that final row so a conversation search cannot return its own request.
+    static func historySnapshot(from messages: [ChatMessage]) -> [ChatMessage] {
+        Array(messages.dropLast())
+    }
 }
 
 struct LocalTaskMatch: Sendable, Equatable {
