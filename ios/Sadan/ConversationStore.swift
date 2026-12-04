@@ -213,6 +213,68 @@ final class ConversationStore: ObservableObject {
         }
     }
 
+    /// Adds the user's image to the transcript before vision inference starts.
+    /// This keeps the attachment visible even when the first model download takes time.
+    func beginImageConversation(imageURL: URL, question: String) throws -> (replyID: UUID, imageURL: URL) {
+        guard !isGenerating, !isAnalyzingImage else {
+            throw LocalVisionError.conversationBusy
+        }
+        let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !safeQuestion.isEmpty,
+              safeQuestion.count <= ArchiveLimits.maximumInputCharacters else {
+            throw NSError(domain: "SadanImageMessage", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "图片问题为空或过长，未发送。"])
+        }
+        guard messages.count <= ArchiveLimits.maximumMessages - 2 else {
+            throw NSError(domain: "SadanImageMessage", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "本机历史记录已达到数量上限，请先导出备份。"])
+        }
+        guard totalStoredCharacters + safeQuestion.count + ArchiveLimits.commandReserveCharacters <= ArchiveLimits.maximumTotalCharacters,
+              totalStoredUTF8Bytes + safeQuestion.utf8.count + ArchiveLimits.commandReserveUTF8Bytes <= ArchiveLimits.maximumTotalUTF8Bytes else {
+            throw NSError(domain: "SadanImageMessage", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "本机历史记录容量已满，请先导出备份并整理旧对话。"])
+        }
+
+        let directory = fileURL.deletingLastPathComponent()
+            .appendingPathComponent("SadanAttachments", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let storedURL = directory.appendingPathComponent(UUID().uuidString + ".jpg")
+        try FileManager.default.copyItem(at: imageURL, to: storedURL)
+        var excludedURL = storedURL
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? excludedURL.setResourceValues(values)
+
+        let replyID = UUID()
+        messages.append(ChatMessage(role: .user, content: safeQuestion, imageURL: storedURL))
+        messages.append(ChatMessage(id: replyID, role: .assistant, content: ""))
+        queuePersistence()
+        notice = "图片已发送，正在准备本地视觉模型。"
+        return (replyID, storedURL)
+    }
+
+    /// Replaces the pending assistant row with the completed local vision result.
+    func completeImageConversation(replyID: UUID, analysis: String) {
+        let result = analysis.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !result.isEmpty,
+              result.count <= ArchiveLimits.maximumRecordCharacters,
+              let index = messages.firstIndex(where: { $0.id == replyID && $0.role == .assistant }) else {
+            failImageConversation(replyID: replyID, message: "视觉模型没有返回有效内容，请重试。")
+            return
+        }
+        messages[index].content = result
+        queuePersistence()
+        notice = "图片分析完成，内容保存在本机。"
+    }
+
+    /// Leaves a visible explanation in the transcript instead of an endless spinner.
+    func failImageConversation(replyID: UUID, message: String) {
+        guard let index = messages.firstIndex(where: { $0.id == replyID && $0.role == .assistant }) else { return }
+        messages[index].content = message
+        queuePersistence()
+        notice = message
+    }
+
     /// Persists an image-backed user message and its local vision response.
     /// The image is copied into Application Support so it remains visible after relaunch.
     func addImageConversation(imageURL: URL, question: String, analysis: String) throws {
