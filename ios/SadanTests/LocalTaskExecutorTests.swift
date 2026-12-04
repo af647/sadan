@@ -93,4 +93,20 @@ final class LocalTaskExecutorTests: XCTestCase {
             }
         }
     }
+    func testLegacyArchiveMemoryWithoutProvenanceRemainsUnverified() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000001","content":"旧版记忆","createdAt":0}"#
+        let memory = try JSONDecoder().decode(SadanMemory.self, from: Data(json.utf8))
+
+        XCTAssertEqual(memory.source, .legacyUnverified)
+    }
+
+    func testLegacyPersistenceSnapshotWithoutProvenanceRemainsUnverified() throws {
+        let json = #"{"id":"00000000-0000-0000-0000-000000000002","content":"旧版快照","createdAt":"2026-12-04T10:00:00Z"}"#
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let memory = try decoder.decode(MemoryDTO.self, from: Data(json.utf8))
+
+        XCTAssertEqual(memory.source, .legacyUnverified)
+    }
+
 }
