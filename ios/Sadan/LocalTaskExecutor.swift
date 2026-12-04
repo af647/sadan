@@ -63,7 +63,7 @@ protocol ToolExecuting {
     ) throws -> LocalTaskResult
 }
 
-enum LocalTaskError: LocalizedError {
+enum LocalTaskError: LocalizedError, Equatable {
     case emptyQuery
     case queryTooLong
     case invalidResultLimit
