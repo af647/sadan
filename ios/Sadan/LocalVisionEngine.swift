@@ -97,25 +97,29 @@ final class LocalVisionEngine {
             container = loaded
         }
 
-        onProgressChange?(1, "视觉模型已就绪，正在本机分析图片……")
-        onStatusChange?("视觉模型已就绪，正在本机分析图片……")
+        onProgressChange?(1, "视觉模型已就绪")
+        onStatusChange?("正在读取图片并准备视觉输入……")
         try Task.checkCancellation()
         let stream = try await container.perform { context in
-            // Construct UserInput inside the @Sendable closure. UserInput is not
-            // Sendable in the pinned MLX release (it can contain MLXArray/AV assets),
-            // so do not capture it across the closure boundary.
+            // Keep the image token budget bounded for phone-class memory and latency.
+            // 672px preserves useful detail while avoiding the much larger 1024px
+            // vision sequence used by the previous implementation.
             let input = UserInput(
                 prompt: .text(safePrompt),
                 images: [.url(imageURL)],
-                processing: .init(resize: .init(width: 1024, height: 1024))
+                processing: .init(
+                    resize: CGSize(width: 672, height: 672),
+                    maxPixels: 672 * 672
+                )
             )
             let prepared = try await context.processor.prepare(input: input)
             return try MLXLMCommon.generate(
                 input: prepared,
-                parameters: GenerateParameters(maxTokens: 768, temperature: 0.2),
+                parameters: GenerateParameters(maxTokens: 384, temperature: 0.2),
                 context: context
             )
         }
+        onStatusChange?("正在理解图片内容……")
 
         var response = ""
         for await generation in stream {
