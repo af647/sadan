@@ -454,7 +454,8 @@ final class ConversationStore: ObservableObject {
             messages.append(ChatMessage(role: .user, content: value))
             draft = ""
             notice = "正在本机搜索记录…"
-            let messageSnapshot = messages
+            // Do not let the current search command match itself as conversation history.
+            let messageSnapshot = LocalTaskCommand.historySnapshot(from: messages)
             let memorySnapshot = memories
             guard localTaskScheduler.start(operation: { [weak self, taskOrchestrator] taskID in
                 defer { self?.isRunningLocalTask = false }
@@ -469,7 +470,7 @@ final class ConversationStore: ObservableObject {
                 } catch is CancellationError {
                     return
                 } catch {
-                    taskReply = "本地任务没有执行：\\(error.localizedDescription)"
+                    taskReply = "本地任务没有执行：\(error.localizedDescription)"
                 }
 
                 guard let self,
