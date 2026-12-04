@@ -368,9 +368,11 @@ private struct ChatComposerView: View {
                             .font(.caption2.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
-                    ProgressView(value: min(max(store.downloadProgress, 0), 1))
-                        .tint(Color(red: 0, green: 0.18, blue: 0.65))
-                        .animation(.linear(duration: 0.2), value: store.downloadProgress)
+                    if store.downloadProgress > 0 || store.modelLoadingStatus?.contains("下载") == true {
+                        ProgressView(value: min(max(store.downloadProgress, 0), 1))
+                            .tint(Color(red: 0, green: 0.18, blue: 0.65))
+                            .animation(.linear(duration: 0.2), value: store.downloadProgress)
+                    }
                 }
                 .padding(.horizontal, 4)
             }
