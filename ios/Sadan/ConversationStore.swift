@@ -473,7 +473,7 @@ final class ConversationStore: ObservableObject {
                 } catch is CancellationError {
                     return
                 } catch {
-                    taskReply = "本地任务没有执行：\\(error.localizedDescription)"
+                    taskReply = "本地任务没有执行：\(error.localizedDescription)"
                 }
 
                 guard let self,
