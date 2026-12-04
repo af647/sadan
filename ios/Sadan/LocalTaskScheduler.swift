@@ -40,7 +40,23 @@ final class LocalTaskScheduler {
         }
     }
 
-    func cancelAndWait() async {
+    /// Requests cancellation without waiting, allowing observers to render the
+    /// cancelling state while cooperative cleanup is still in progress.
+    func requestCancellation() {
+        guard let task else { return }
+        switch state {
+        case .running(let id):
+            state = .cancelling(id)
+        case .cancelling:
+            break
+        case .idle:
+            return
+        }
+        task.cancel()
+    }
+
+    /// Waits until the active operation has returned and its task ownership is cleared.
+    func waitForCompletion() async {
         guard let task else { return }
         let id: UUID
         switch state {
@@ -49,10 +65,13 @@ final class LocalTaskScheduler {
         case .idle:
             return
         }
-        state = .cancelling(id)
-        task.cancel()
         await task.value
         finish(id)
+    }
+
+    func cancelAndWait() async {
+        requestCancellation()
+        await waitForCompletion()
     }
 
     private func finish(_ id: UUID) {
