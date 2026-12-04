@@ -76,7 +76,7 @@ final class ConversationStore: ObservableObject {
     private var persistenceTimerTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
     private var persistenceVersion: UInt64 = 0
-    private var writer: PersistenceWriter?
+    private var archivePersistence: ArchivePersistenceCoordinator?
     private var persistenceFailurePending = false
     private var startupLoadFailed = false
 
@@ -100,7 +100,7 @@ final class ConversationStore: ObservableObject {
         // are migrated by the next atomic snapshot write.
         let needsMigration = load()
         removeOrphanedImageAttachments()
-        writer = PersistenceWriter(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
+        archivePersistence = ArchivePersistenceCoordinator(fileURL: fileURL, initialPersistedVersion: persistenceVersion)
         if needsMigration && !startupLoadFailed {
             queuePersistence()
         }
@@ -873,7 +873,7 @@ final class ConversationStore: ObservableObject {
     func exportArchive() -> URL? {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("Sadan-Backup.json")
         do {
-            let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories, version: persistenceVersion))
+            let data = try JSONEncoder.sadan.encode(LocalArchive(messages: messages, memories: memories, version: archivePersistence?.currentVersion ?? persistenceVersion))
             guard data.count <= ArchiveLimits.maximumBytes else { throw ArchiveError.storageFileTooLarge }
             _ = try Self.decodeAndValidateArchive(from: data)
             try data.write(to: url, options: .atomic)
@@ -903,7 +903,7 @@ final class ConversationStore: ObservableObject {
             memories = archive.memories
             removeOrphanedImageAttachments()
             engine.resetSession()
-            persistenceVersion = max(persistenceVersion, archive.version ?? 1)
+            archivePersistence?.advanceVersion(to: archive.version ?? 1)
             queuePersistence()
             notice = "备份已载入，正在保存到本机。"
         } catch { notice = "导入失败：\(error.localizedDescription)" }
@@ -1000,36 +1000,15 @@ final class ConversationStore: ObservableObject {
         }
     }
 
-    private func makePersistenceSnapshot() -> PersistenceSnapshot {
-        if persistenceVersion < UInt64.max { persistenceVersion += 1 }
-        return PersistenceSnapshot(
-            version: persistenceVersion,
-            messages: messages.map {
-                MessageDTO(
-                    id: $0.id,
-                    role: $0.role.rawValue,
-                    content: $0.content,
-                    createdAt: $0.createdAt,
-                    imageURL: $0.imageURL
-                )
-            },
-            memories: memories.map { MemoryDTO(id: $0.id, content: $0.content, createdAt: $0.createdAt, source: $0.source) }
-        )
-    }
-
     private func queuePersistence() {
-        guard let writer else { return }
-        let snapshot = makePersistenceSnapshot()
-        writer.offerSnapshot(snapshot)
-        Task { [weak self, writer] in
-            let result = await writer.flush(snapshot)
+        guard let archivePersistence else { return }
+        archivePersistence.queue(messages: messages, memories: memories) { [weak self] result in
             self?.handlePersistenceResult(result)
         }
     }
 
     private func offerLatestSnapshotForStreaming() {
-        guard let writer else { return }
-        writer.offerSnapshot(makePersistenceSnapshot())
+        archivePersistence?.offerLatestSnapshot(messages: messages, memories: memories)
     }
 
     private func startPersistenceTimer(for generationID: UUID) {
@@ -1040,7 +1019,7 @@ final class ConversationStore: ObservableObject {
                 guard !Task.isCancelled, let self,
                       self.currentGenerationID == generationID else { break }
                 self.offerLatestSnapshotForStreaming()
-                self.writer?.persistPendingIfIdle()
+                self.archivePersistence?.persistPendingIfIdle()
             }
         }
     }
@@ -1063,9 +1042,12 @@ final class ConversationStore: ObservableObject {
     }
 
     func flushPendingPersistence() async -> PersistenceFlushResult {
-        guard let writer else { return .noSnapshot }
-        let snapshot = makePersistenceSnapshot()
-        let result = await writer.flush(snapshot, timeout: .seconds(3))
+        guard let archivePersistence else { return .noSnapshot }
+        let result = await archivePersistence.flush(
+            messages: messages,
+            memories: memories,
+            timeout: .seconds(3)
+        )
         handlePersistenceResult(result)
         return result
     }
