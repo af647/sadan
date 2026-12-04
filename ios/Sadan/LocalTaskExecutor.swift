@@ -14,7 +14,7 @@ enum LocalTaskScope: String, Sendable, Equatable {
     }
 }
 
-struct LocalTaskRequest: Sendable {
+struct LocalTaskRequest: Sendable, Equatable {
     let scope: LocalTaskScope
     let query: String
     let maximumResults: Int
