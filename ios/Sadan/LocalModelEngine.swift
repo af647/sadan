@@ -51,7 +51,6 @@ final class LocalModelEngine: ObservableObject {
     private var modelContainer: ModelContainer?
     private var modelLoadTask: Task<ModelContainer, Error>?
     private var hasAllocatedModelResources = false
-    private var didReceiveDownloadProgress = false
     private var turnsInSession = 0
     private let maximumTurnsPerSession = 8
     private let maximumGeneratedTokens = 512
@@ -258,7 +257,6 @@ final class LocalModelEngine: ObservableObject {
                 let fraction = progress.fractionCompleted
                 Task { @MainActor [weak self] in
                     guard let self else { return }
-                    self.didReceiveDownloadProgress = true
                     self.downloadProgress = min(max(fraction, 0), 0.99)
                     self.modelLoadingStatus = "正在下载模型文件…"
                 }
@@ -267,9 +265,7 @@ final class LocalModelEngine: ObservableObject {
                 Task { @MainActor [weak self] in
                     guard let self else { return }
                     self.downloadProgress = 1
-                    self.modelLoadingStatus = self.didReceiveDownloadProgress
-                        ? "下载完成，正在载入模型权重…"
-                        : "本地模型已缓存，正在载入模型权重…"
+                    self.modelLoadingStatus = "模型文件已就绪，正在载入模型权重…"
                 }
             }
         )
@@ -315,7 +311,6 @@ final class LocalModelEngine: ObservableObject {
 
     private func startDownloadProgressMonitoring() {
         downloadProgress = 0
-        didReceiveDownloadProgress = false
         isDownloadingModel = true
         modelLoadingStatus = "正在检查本地模型缓存…"
     }
