@@ -7,6 +7,8 @@ final class ArchivePersistenceCoordinator {
     private let writer: PersistenceWriter
     private var version: UInt64
 
+    var currentVersion: UInt64 { version }
+
     init(fileURL: URL, initialPersistedVersion: UInt64 = 0) {
         version = initialPersistedVersion
         writer = PersistenceWriter(
