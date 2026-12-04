@@ -46,13 +46,13 @@ enum LocalTaskCommand {
     }
 }
 
-struct LocalTaskMatch {
+struct LocalTaskMatch: Sendable, Equatable {
     let date: Date?
     let content: String
     let sourceLabel: String?
 }
 
-struct LocalTaskResult {
+struct LocalTaskResult: Sendable, Equatable {
     let scope: LocalTaskScope
     let query: String
     let matches: [LocalTaskMatch]
