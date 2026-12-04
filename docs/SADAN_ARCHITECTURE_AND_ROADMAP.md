@@ -74,11 +74,9 @@ Improve image pipeline, then add on-device speech recognition/synthesis and docu
 
 **Exit gate:** text/image/audio/document inputs work in mixed turns; offline-capable paths are tested offline; resource limits are enforced.
 
-### Phase 5 — Embodied interface
+### Deferred — 3D character and embodied interface
 
-Only after persona, memory and runtime are stable, add the 3D character, expression mapping, gaze and speech-driven animation. Keep animation optional and low-power.
-
-**Exit gate:** visual expression follows explicit affect signals and does not block or degrade chat.
+3D character models, rigging, gaze, and speech-driven animation are explicitly out of the current release scope. Do not add 3D assets, animation dependencies, or spend model memory and development time on this work during the current delivery. Reconsider only after the companion, memory, autonomous execution, and multimodal capabilities are complete and stable, and only if the user asks to resume it.
 
 ## Test strategy
 
@@ -88,8 +86,11 @@ Only after persona, memory and runtime are stable, add the 3D character, express
 - Device tests: cold start, memory pressure, model switching, offline use, background/foreground transitions and repeated image sends on iPhone 15 Pro.
 - Release evidence: CI run URL, IPA artifact ID/size, checksum, and explicit device-test status. Never claim a test was run unless its result is recorded.
 
-## Immediate next engineering milestone
+## Immediate engineering milestones
 
-Complete Phase 0 cancellation and resource lifecycle. Trace the current image-analysis task from the SwiftUI action through `ConversationStore` and `LocalVisionEngine`. Ensure cancellation propagates into model acquisition and inference, and use a model lease or equivalent serialization so text and vision inference cannot overlap unintentionally. Add deterministic tests for cancellation before model acquisition, during download/load, during inference, and after inference but before persistence.
+1. Complete Phase 0 cancellation and resource lifecycle. Trace image analysis from the SwiftUI action through `ConversationStore` and `LocalVisionEngine`. Ensure cancellation reaches model acquisition and inference, and serialize text/vision model ownership so they cannot overlap unintentionally.
+2. Establish memory provenance and migration compatibility before automatic memory extraction. User-confirmed memories must remain distinguishable from legacy records and future model-suggested candidates; model guesses must never silently become facts.
+3. Extract orchestration behind small protocols, then add a permission-aware local task registry, bounded planner, cancellation, and result verification.
+4. Add offline-first speech and document adapters after model/resource arbitration is reliable.
 
-Do not begin a broad rewrite until these invariants are tested.
+Do not begin a broad rewrite until these invariants are tested. 3D character work is deferred and is not part of this delivery.
