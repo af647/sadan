@@ -485,8 +485,6 @@ final class ConversationStore: ObservableObject {
             }
             return
         }
-            return
-        }
 
         if let memoryReply = handleMemoryCommand(value) {
             messages.append(ChatMessage(role: .user, content: value))
