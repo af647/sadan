@@ -198,4 +198,39 @@ final class LocalTaskExecutorTests: XCTestCase {
         }
     }
 
+    func testOrchestratorRejectsInvalidToolOutput() async throws {
+        try await MainActor.run {
+            let orchestrator = LocalTaskOrchestrator(executor: InvalidLocalTaskExecutor())
+            let request = LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5)
+
+            XCTAssertThrowsError(
+                try orchestrator.execute(
+                    request,
+                    messages: [],
+                    memories: [],
+                    grantedPermissions: [.readLocalArchive]
+                )
+            ) { error in
+                XCTAssertEqual(error as? LocalTaskOrchestrationError, .invalidToolResult)
+            }
+        }
+    }
+
+}
+
+
+@MainActor
+private final class InvalidLocalTaskExecutor: ToolExecuting {
+    func execute(
+        _ request: LocalTaskRequest,
+        messages: [ChatMessage],
+        memories: [SadanMemory]
+    ) throws -> LocalTaskResult {
+        LocalTaskResult(
+            scope: .conversation,
+            query: "unexpected",
+            matches: [],
+            totalMatches: 0
+        )
+    }
 }
