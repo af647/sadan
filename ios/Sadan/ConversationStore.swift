@@ -1,8 +1,8 @@
 import Foundation
 import Combine
 
-struct ChatMessage: Identifiable, Codable, Equatable {
-    enum Role: String, Codable { case user, assistant }
+struct ChatMessage: Identifiable, Codable, Equatable, Sendable {
+    enum Role: String, Codable, Sendable { case user, assistant }
     var id: UUID = UUID()
     var role: Role
     var content: String
@@ -29,7 +29,7 @@ enum MemorySource: String, Codable, Sendable, Equatable {
     }
 }
 
-struct SadanMemory: Identifiable, Codable {
+struct SadanMemory: Identifiable, Codable, Sendable, Equatable {
     var id: UUID = UUID()
     var content: String
     var createdAt: Date = Date()
@@ -72,6 +72,8 @@ final class ConversationStore: ObservableObject {
     private let taskOrchestrator = LocalTaskOrchestrator()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
+    private var localTaskTask: Task<Void, Never>?
+    private var currentLocalTaskID: UUID?
     private var persistenceTimerTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
     private var persistenceVersion: UInt64 = 0
@@ -364,6 +366,13 @@ final class ConversationStore: ObservableObject {
             return
         }
 
+        if let task = localTaskTask {
+            currentLocalTaskID = nil
+            localTaskTask = nil
+            task.cancel()
+            await task.value
+        }
+
         let currentSave = await flushPendingPersistence()
         if case .failed = currentSave {
             notice = "当前记录保存失败。为避免丢失内容，暂未清空对话。"
@@ -383,7 +392,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func deleteMessage(id: UUID) {
-        guard !isGenerating, !isAnalyzingImage,
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil,
               let index = messages.firstIndex(where: { $0.id == id }) else { return }
         messages.remove(at: index)
         engine.resetSession()
@@ -397,7 +406,7 @@ final class ConversationStore: ObservableObject {
     }
 
     func canRegenerate(messageID: UUID) -> Bool {
-        guard !isGenerating, !isAnalyzingImage,
+        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil,
               let index = messages.firstIndex(where: { $0.id == messageID }),
               index == messages.count - 1,
               messages[index].role == .assistant,
@@ -424,7 +433,8 @@ final class ConversationStore: ObservableObject {
         let value = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard engine.generationState == .idle,
               currentGenerationID == nil,
-              generationTask == nil else { return }
+              generationTask == nil,
+              localTaskTask == nil else { return }
         guard !value.isEmpty else { return }
         guard value.count <= ArchiveLimits.maximumInputCharacters else {
             notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
@@ -443,20 +453,47 @@ final class ConversationStore: ObservableObject {
             return
         }
 
-        if let taskReply = handleLocalTaskCommand(value) {
-            let resultFitsArchive =
-                totalStoredCharacters + value.count + taskReply.count <= ArchiveLimits.maximumTotalCharacters &&
-                totalStoredUTF8Bytes + value.utf8.count + taskReply.utf8.count <= ArchiveLimits.maximumTotalUTF8Bytes
-            let storedReply = resultFitsArchive
-                ? taskReply
-                : "搜索结果超出本机记录剩余容量，没有保存结果。请先整理记录后重试。"
+        if let request = LocalTaskCommand.parse(value) {
             messages.append(ChatMessage(role: .user, content: value))
-            messages.append(ChatMessage(role: .assistant, content: storedReply))
             draft = ""
-            notice = resultFitsArchive
-                ? "本地只读任务已完成；没有访问网络或修改记录。"
-                : "本地搜索已执行，但结果没有写入历史记录。"
-            queuePersistence()
+            notice = "正在本机搜索记录…"
+            let taskID = UUID()
+            currentLocalTaskID = taskID
+            let messageSnapshot = messages
+            let memorySnapshot = memories
+            localTaskTask = Task { [weak self, taskOrchestrator] in
+                let taskReply: String
+                do {
+                    taskReply = try await taskOrchestrator.execute(
+                        request,
+                        messages: messageSnapshot,
+                        memories: memorySnapshot,
+                        grantedPermissions: [.readLocalArchive]
+                    ).formattedSummary
+                } catch is CancellationError {
+                    return
+                } catch {
+                    taskReply = "本地任务没有执行：\\(error.localizedDescription)"
+                }
+
+                guard let self,
+                      self.currentLocalTaskID == taskID,
+                      !Task.isCancelled else { return }
+                self.currentLocalTaskID = nil
+                self.localTaskTask = nil
+
+                let resultFitsArchive =
+                    self.totalStoredCharacters + taskReply.count <= ArchiveLimits.maximumTotalCharacters &&
+                    self.totalStoredUTF8Bytes + taskReply.utf8.count <= ArchiveLimits.maximumTotalUTF8Bytes
+                let storedReply = resultFitsArchive
+                    ? taskReply
+                    : "搜索结果超出本机记录剩余容量，没有保存结果。请先整理记录后重试。"
+                self.messages.append(ChatMessage(role: .assistant, content: storedReply))
+                self.notice = resultFitsArchive
+                    ? "本地只读任务已完成；没有访问网络或修改记录。"
+                    : "本地搜索已执行，但结果没有写入历史记录。"
+                self.queuePersistence()
+            }
             return
         }
 
@@ -724,26 +761,6 @@ final class ConversationStore: ObservableObject {
                      locale: Locale(identifier: "zh-Hans"))
             .split(whereSeparator: \.isWhitespace)
             .joined(separator: " ")
-    }
-
-    /// Executes only explicit, allowlisted local read-only search commands.
-    /// Natural-language chat never triggers a tool implicitly.
-    /// Executes only commands parsed from an explicit, allowlisted local prefix.
-    /// Natural-language chat never triggers a tool implicitly.
-    private func handleLocalTaskCommand(_ message: String) -> String? {
-        guard let request = LocalTaskCommand.parse(message) else { return nil }
-        do {
-            return try taskOrchestrator.execute(
-                request,
-                messages: messages,
-                memories: memories,
-                // The explicit local-search command is the user's scoped read grant.
-                // No write, delete, network, or external-action permission is implied.
-                grantedPermissions: [.readLocalArchive]
-            ).formattedSummary
-        } catch {
-            return "本地任务没有执行：\(error.localizedDescription)"
-        }
     }
 
     private func handleMemoryCommand(_ message: String) -> String? {
