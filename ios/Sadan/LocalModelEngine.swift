@@ -41,6 +41,12 @@ final class LocalModelEngine: ObservableObject {
     @Published private(set) var modelLoadMessage = "本地模型尚未加载"
     @Published private(set) var isLoadingModel = false
 
+    private func publishModelProgress(_ progress: Double?, message: String, active: Bool) {
+        var info: [String: Any] = ["message": message, "active": active]
+        if let progress { info["progress"] = progress }
+        NotificationCenter.default.post(name: .sadanModelProgress, object: nil, userInfo: info)
+    }
+
     private var session: ChatSession?
     private var currentLifecycle: SessionLifecycle?
     private var currentLifecycleGenerationID: UUID?
@@ -107,6 +113,7 @@ final class LocalModelEngine: ObservableObject {
                 isLoadingModel = true
                 downloadProgress = nil
                 modelLoadMessage = "正在检查本地模型；如果尚未安装，将开始下载。"
+                publishModelProgress(nil, message: modelLoadMessage, active: true)
 
                 // The no-progress macro overload silently hides download activity.
                 // Use MLX's Progress callback so the UI receives real file/byte progress.
@@ -129,17 +136,20 @@ final class LocalModelEngine: ObservableObject {
 
                 downloadProgress = 1
                 modelLoadMessage = "模型文件已就绪，正在加载到内存…"
+                publishModelProgress(1, message: modelLoadMessage, active: true)
             }
 
             if stopRequestedGenerationID == generationID {
                 isLoadingModel = false
                 modelLoadMessage = "已停止模型准备。"
+                publishModelProgress(nil, message: modelLoadMessage, active: false)
                 return
             }
 
             isLoadingModel = false
             downloadProgress = 1
             modelLoadMessage = "本地模型已就绪。"
+            publishModelProgress(1, message: modelLoadMessage, active: false)
             onModelReady()
 
             if session == nil, let modelContainer {
@@ -205,4 +215,8 @@ final class LocalModelEngine: ObservableObject {
 enum LocalModelError: LocalizedError {
     case sessionUnavailable
     var errorDescription: String? { "本地模型会话尚未建立，请重试。" }
+}
+
+extension Notification.Name {
+    static let sadanModelProgress = Notification.Name("SadanModelProgress")
 }
