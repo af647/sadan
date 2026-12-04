@@ -357,15 +357,22 @@ private struct ChatComposerView: View {
             }
 
             if store.isDownloadingModel {
-                VStack(spacing: 3) {
-                    Text(store.modelLoadingStatus ?? "Sadan 正在准备本地模型…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .center)
-                    Text("模型准备进度：\(Int((store.downloadProgress * 100).rounded()))%")
-                        .font(.caption2.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                VStack(spacing: 6) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(store.modelLoadingStatus ?? "Sadan 正在准备本地模型…")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                        Spacer(minLength: 8)
+                        Text("\(Int((store.downloadProgress * 100).rounded()))%")
+                            .font(.caption2.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                    }
+                    ProgressView(value: min(max(store.downloadProgress, 0), 1))
+                        .tint(Color(red: 0, green: 0.18, blue: 0.65))
+                        .animation(.linear(duration: 0.2), value: store.downloadProgress)
                 }
+                .padding(.horizontal, 4)
             }
 
             HStack(alignment: .center, spacing: 12) {
