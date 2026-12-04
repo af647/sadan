@@ -700,8 +700,13 @@ private struct MemoriesView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(store.memories) { memory in
-                    Text(memory.content)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(memory.content)
+                            .textSelection(.enabled)
+                        Text(memory.source.displayLabel)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .onDelete(perform: deleteMemories)
             }
