@@ -150,8 +150,18 @@ final class LocalModelEngine: ObservableObject {
                 }
                 modelLoadTask = loadTask
                 do {
-                    let loaded = try await loadTask.value
+                    // Forward cancellation to the unstructured model-load task as well.
+                    // A cancelled generation must not leave a background download running.
+                    let loaded = try await withTaskCancellationHandler {
+                        try await loadTask.value
+                    } onCancel: {
+                        loadTask.cancel()
+                    }
                     modelLoadTask = nil
+
+                    // Some weight-loading steps may finish after cancellation was requested.
+                    // Do not retain a model container produced by a cancelled generation.
+                    try Task.checkCancellation()
                     modelContainer = loaded
                     stopDownloadProgressMonitoring(completed: true)
                 } catch {
