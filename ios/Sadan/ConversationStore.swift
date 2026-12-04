@@ -444,10 +444,18 @@ final class ConversationStore: ObservableObject {
         }
 
         if let taskReply = handleLocalTaskCommand(value) {
+            let resultFitsArchive =
+                totalStoredCharacters + value.count + taskReply.count <= ArchiveLimits.maximumTotalCharacters &&
+                totalStoredUTF8Bytes + value.utf8.count + taskReply.utf8.count <= ArchiveLimits.maximumTotalUTF8Bytes
+            let storedReply = resultFitsArchive
+                ? taskReply
+                : "搜索结果超出本机记录剩余容量，没有保存结果。请先整理记录后重试。"
             messages.append(ChatMessage(role: .user, content: value))
-            messages.append(ChatMessage(role: .assistant, content: taskReply))
+            messages.append(ChatMessage(role: .assistant, content: storedReply))
             draft = ""
-            notice = "本地只读任务已完成；没有访问网络或修改记录。"
+            notice = resultFitsArchive
+                ? "本地只读任务已完成；没有访问网络或修改记录。"
+                : "本地搜索已执行，但结果没有写入历史记录。"
             queuePersistence()
             return
         }
