@@ -39,7 +39,7 @@ struct LocalTaskResult {
 
         let lines = matches.enumerated().map { index, match in
             let date = match.date.map {
-                Self.dateFormatter.string(from: $0)
+                $0.formatted(date: .abbreviated, time: .shortened)
             } ?? "日期未知"
             let source = match.sourceLabel.map { " · \($0)" } ?? ""
             return "\(index + 1). [\(date)\(source)] \(match.content)"
@@ -51,14 +51,7 @@ struct LocalTaskResult {
             + lines.joined(separator: "\n")
             + suffix
     }
-
-    private static let dateFormatter: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "zh_CN")
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter
-    }()
+()
 }
 
 /// A narrow execution contract that can later host independently testable tools.
