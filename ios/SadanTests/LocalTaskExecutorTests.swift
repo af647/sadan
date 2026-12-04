@@ -22,6 +22,21 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertEqual(result.matches.first?.sourceLabel, "用户")
     }
 
+    func testCombinedSearchFindsBothMemoriesAndConversation() async throws {
+        let memory = SadanMemory(content: "用户确认：喜欢黑紫色主题", source: .userConfirmed)
+        let message = ChatMessage(role: .user, content: "之前聊过黑紫色界面")
+        let result = try await LocalTaskExecutor().execute(
+            LocalTaskRequest(scope: .all, query: "黑紫色", maximumResults: 5),
+            messages: [message],
+            memories: [memory]
+        )
+
+        XCTAssertEqual(result.scope, .all)
+        XCTAssertEqual(result.totalMatches, 2)
+        XCTAssertEqual(Set(result.matches.compactMap(\.sourceLabel)), Set(["用户确认", "用户"]))
+        XCTAssertEqual(Set(result.matches.map(\.content)), Set([memory.content, message.content]))
+    }
+
     func testResultLimitIsEnforced() async {
         do {
             _ = try await LocalTaskExecutor().execute(LocalTaskRequest(scope: .memories, query: "测试", maximumResults: 11), messages: [], memories: [])
@@ -56,6 +71,7 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertEqual(LocalTaskCommand.parse("本地搜索记忆：黑紫色")?.scope, .memories)
         XCTAssertEqual(LocalTaskCommand.parse("本地搜索记忆：黑紫色")?.query, "黑紫色")
         XCTAssertEqual(LocalTaskCommand.parse("搜索本地对话:任务执行")?.scope, .conversation)
+        XCTAssertEqual(LocalTaskCommand.parse("本地搜索全部：黑紫色")?.scope, .all)
         XCTAssertNil(LocalTaskCommand.parse("帮我找找我们聊过的黑紫色"))
     }
 
@@ -95,6 +111,12 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertEqual(plan.steps.count, 1)
         XCTAssertEqual(plan.steps.first?.tool, .searchMemories)
         XCTAssertEqual(plan.requiredPermissions, [.readLocalArchive])
+
+        let combinedPlan = LocalTaskOrchestrator().plan(
+            for: LocalTaskRequest(scope: .all, query: "黑紫色", maximumResults: 5)
+        )
+        XCTAssertEqual(combinedPlan.steps.count, 1)
+        XCTAssertEqual(combinedPlan.steps.first?.tool, .searchAll)
     }
 
     func testOrchestratorExecutesExplicitLocalSearchWithinBudget() async throws {
