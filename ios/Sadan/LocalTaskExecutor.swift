@@ -80,13 +80,12 @@ struct LocalTaskResult: Sendable, Equatable {
 }
 
 /// A narrow execution contract that can later host independently testable tools.
-@MainActor
-protocol ToolExecuting {
+protocol ToolExecuting: Sendable {
     func execute(
         _ request: LocalTaskRequest,
         messages: [ChatMessage],
         memories: [SadanMemory]
-    ) throws -> LocalTaskResult
+    ) async throws -> LocalTaskResult
 }
 
 enum LocalTaskError: LocalizedError, Equatable {
@@ -108,8 +107,7 @@ enum LocalTaskError: LocalizedError, Equatable {
 
 /// Permission-bounded local executor. It has no network client and exposes no
 /// write/delete operation; only explicitly requested local searches are allowed.
-@MainActor
-final class LocalTaskExecutor: ToolExecuting {
+actor LocalTaskExecutor: ToolExecuting {
     private let maximumQueryCharacters = 120
     private let maximumResults = 10
     private let maximumMatchCharacters = 600
@@ -118,7 +116,8 @@ final class LocalTaskExecutor: ToolExecuting {
         _ request: LocalTaskRequest,
         messages: [ChatMessage],
         memories: [SadanMemory]
-    ) throws -> LocalTaskResult {
+    ) async throws -> LocalTaskResult {
+        try Task.checkCancellation()
         let query = request.query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { throw LocalTaskError.emptyQuery }
         guard query.count <= maximumQueryCharacters else { throw LocalTaskError.queryTooLong }
@@ -132,6 +131,7 @@ final class LocalTaskExecutor: ToolExecuting {
         switch request.scope {
         case .memories:
             for (index, memory) in memories.enumerated() {
+                if index.isMultiple(of: 64) { try Task.checkCancellation() }
                 guard memory.content.localizedCaseInsensitiveContains(query) else { continue }
                 totalMatches += 1
                 Self.retainNewest(
@@ -147,6 +147,7 @@ final class LocalTaskExecutor: ToolExecuting {
             }
         case .conversation:
             for (index, message) in messages.enumerated() {
+                if index.isMultiple(of: 64) { try Task.checkCancellation() }
                 guard message.content.localizedCaseInsensitiveContains(query) else { continue }
                 totalMatches += 1
                 Self.retainNewest(
@@ -162,6 +163,7 @@ final class LocalTaskExecutor: ToolExecuting {
             }
         }
 
+        try Task.checkCancellation()
         let matches = newestCandidates
             .sorted(by: Self.isNewer)
             .map {
