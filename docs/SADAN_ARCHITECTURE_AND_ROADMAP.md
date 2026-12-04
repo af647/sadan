@@ -37,9 +37,13 @@ Keep modules behind small Swift protocols and inject implementations through a c
 9. Memory retrieval is evidence-based. The model is told which statements are remembered facts versus uncertain inferences; users can inspect, correct, export and delete memories.
 10. Core chat, stored memories and downloaded models remain usable offline. No paid API, account, subscription, or hidden fallback is permitted.
 
-## Delivery phases and acceptance tests
+## Integrated full-version delivery strategy
 
-### Phase 0 — Stabilize the current app
+The product direction is to build the companion and autonomous capabilities as one integrated Sadan release, rather than shipping a sequence of narrow feature releases. The phases below are engineering workstreams and dependency groupings, not separate user-facing release gates. Workstreams may proceed in parallel when their interfaces are agreed. Shared contracts (runtime state, cancellation, model resource arbitration, persistence, permissions and diagnostics) must be established early so parallel work remains compatible.
+
+The team should not defer all testing until the end. Add unit and integration tests while implementing each module, use mocks for components still under development, and run integrated regression suites continuously. The final optimization pass happens after the feature-complete integrated build exists: profile memory and latency on iPhone 15 Pro, optimize model switching and cold starts, tune UI and animation, and remove redundant work without weakening correctness or offline behavior.
+
+### Workstream A — Stabilize current app and model lifecycle
 
 - Verify image message appears immediately, survives relaunch, and has a pending response.
 - Verify successful, failed, cancelled, and interrupted image analysis each resolves the pending row correctly.
@@ -48,35 +52,49 @@ Keep modules behind small Swift protocols and inject implementations through a c
 - Verify cancellation releases model resources and prevents late messages.
 - Verify text and vision model switching does not exceed practical device memory.
 
-**Exit gate:** Release build produces a real IPA artifact; install and device tests pass for the scenarios above. CI success alone is not the exit gate.
+**Acceptance evidence:** Release build produces a real IPA artifact; install and device tests pass for the scenarios above. CI success alone is not proof of runtime correctness.
 
-### Phase 1 — Modular runtime
+### Workstream B — Modular runtime
 
 Introduce protocols and a composition root incrementally: `ModelServing`, `MemoryStore`, `PerceptionService`, `ToolExecuting`, and `TaskScheduling`. Move one responsibility at a time out of the conversation store. Add unit tests for orchestration, cancellation, error mapping and state transitions.
 
-**Exit gate:** UI can use a mock runtime in tests; model, memory and tool implementations can be replaced independently.
+**Acceptance evidence:** UI can use a mock runtime in tests; model, memory and tool implementations can be replaced independently.
 
-### Phase 2 — Persona and long-term memory
+### Workstream C — Persona and long-term memory
 
 Add versioned persona profile and ephemeral affect state. Add SQLite migrations and typed memory records, provenance, deduplication, retrieval ranking, explicit user edits/deletes and export. Keep emotional state separate from long-term factual memory.
 
-**Exit gate:** memory survives relaunch, retrieves relevant facts with provenance, supports correction/deletion, and never invents a remembered fact in tests.
+**Acceptance evidence:** memory survives relaunch, retrieves relevant facts with provenance, supports correction/deletion, and never invents a remembered fact in tests.
 
-### Phase 3 — Authorized task execution
+### Workstream D — Authorized task execution
 
 Add typed tools, a bounded planner, execution budget, cancellation, result verification and task history. Start with local read-only file search and document creation. Ask for confirmation before any destructive or externally visible action.
 
-**Exit gate:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions.
+**Acceptance evidence:** multi-step tasks complete end-to-end, stop safely on cancellation, and cannot invoke tools outside declared permissions.
 
-### Phase 4 — Multimodal perception
+### Workstream E — Multimodal perception
 
 Improve image pipeline, then add on-device speech recognition/synthesis and document extraction behind adapters. Share turn context and memory while keeping model resource arbitration centralized.
 
-**Exit gate:** text/image/audio/document inputs work in mixed turns; offline-capable paths are tested offline; resource limits are enforced.
+**Acceptance evidence:** text/image/audio/document inputs work in mixed turns; offline-capable paths are tested offline; resource limits are enforced.
 
 ### Deferred — 3D character and embodied interface
 
-3D character models, rigging, gaze, and speech-driven animation are explicitly out of the current release scope. Do not add 3D assets, animation dependencies, or spend model memory and development time on this work during the current delivery. Reconsider only after the companion, memory, autonomous execution, and multimodal capabilities are complete and stable, and only if the user asks to resume it.
+3D character models, rigging, gaze, and speech-driven animation are out of the current integrated release scope. Do not add 3D assets, animation dependencies, or spend model memory and development time on this work during the current delivery. Reconsider only after the companion, memory, autonomous execution, and multimodal capabilities are complete and stable, and only if the user asks to resume it.
+
+## Integrated release and final optimization
+
+Deliver one feature-complete integrated candidate containing the core companion experience (consistent persona, emotion expression, durable memory, text/image/voice/document interaction) and the autonomous experience (planning, scoped tools, multi-step execution, task history and diagnostics). Do not label a feature complete merely because its UI exists; its offline behavior, persistence, failure state, cancellation and permission boundaries must work. 3D character presentation is intentionally excluded from this candidate.
+
+After integration, perform a dedicated optimization and hardening pass:
+
+- Profile cold start, first-token latency, sustained generation, image inference and model-switch time on the target iPhone.
+- Measure peak memory and thermal behavior; enforce a shared model budget and unload inactive models.
+- Validate model download progress, cache hits, checksum verification, supported resume behavior and retry UX.
+- Test long conversations, large attachments, repeated image sends, cancellation races, background/foreground transitions and low-storage conditions.
+- Verify SQLite migrations, crash recovery, backup/export and deletion behavior.
+- Refine safe-area layout, dynamic type, accessibility and lightweight 2D interaction transitions.
+- Remove debug-only code and unused dependencies; verify offline core functionality and absence of paid API requirements.
 
 ## Test strategy
 
@@ -86,11 +104,12 @@ Improve image pipeline, then add on-device speech recognition/synthesis and docu
 - Device tests: cold start, memory pressure, model switching, offline use, background/foreground transitions and repeated image sends on iPhone 15 Pro.
 - Release evidence: CI run URL, IPA artifact ID/size, checksum, and explicit device-test status. Never claim a test was run unless its result is recorded.
 
-## Immediate engineering milestones
+## Immediate implementation priority
 
-1. Complete Phase 0 cancellation and resource lifecycle. Trace image analysis from the SwiftUI action through `ConversationStore` and `LocalVisionEngine`. Ensure cancellation reaches model acquisition and inference, and serialize text/vision model ownership so they cannot overlap unintentionally.
-2. Establish memory provenance and migration compatibility before automatic memory extraction. User-confirmed memories must remain distinguishable from legacy records and future model-suggested candidates; model guesses must never silently become facts.
-3. Extract orchestration behind small protocols, then add a permission-aware local task registry, bounded planner, cancellation, and result verification.
+1. Finish cancellation and model-resource lifecycle, including safe text/vision model handoff and prevention of late replies.
+2. Establish typed memory provenance and backward-compatible archive migration before introducing automatic memory suggestions.
+3. Extract orchestration behind small protocols, then add a permission-aware local task registry, bounded planning, cancellation and result verification.
 4. Add offline-first speech and document adapters after model/resource arbitration is reliable.
+5. Run integrated build, backup/import, cancellation and iPhone device regression tests continuously; reserve the dedicated latency, memory and UI optimization pass for the feature-complete candidate.
 
 Do not begin a broad rewrite until these invariants are tested. 3D character work is deferred and is not part of this delivery.
