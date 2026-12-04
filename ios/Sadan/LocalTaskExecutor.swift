@@ -126,38 +126,89 @@ final class LocalTaskExecutor: ToolExecuting {
             throw LocalTaskError.invalidResultLimit
         }
 
-        let matches: [LocalTaskMatch]
+        var totalMatches = 0
+        var newestCandidates: [Candidate] = []
+
         switch request.scope {
         case .memories:
-            matches = memories
-                .filter { $0.content.localizedCaseInsensitiveContains(query) }
-                .sorted { $0.createdAt > $1.createdAt }
-                .map {
-                    LocalTaskMatch(
-                        date: $0.createdAt,
-                        content: Self.bounded($0.content, limit: maximumMatchCharacters),
-                        sourceLabel: $0.source.displayLabel
-                    )
-                }
+            for (index, memory) in memories.enumerated() {
+                guard memory.content.localizedCaseInsensitiveContains(query) else { continue }
+                totalMatches += 1
+                Self.retainNewest(
+                    Candidate(
+                        date: memory.createdAt,
+                        sourceIndex: index,
+                        content: memory.content,
+                        sourceLabel: memory.source.displayLabel
+                    ),
+                    in: &newestCandidates,
+                    limit: request.maximumResults
+                )
+            }
         case .conversation:
-            matches = messages
-                .filter { $0.content.localizedCaseInsensitiveContains(query) }
-                .sorted { ($0.createdAt ?? .distantPast) > ($1.createdAt ?? .distantPast) }
-                .map {
-                    LocalTaskMatch(
-                        date: $0.createdAt,
-                        content: Self.bounded($0.content, limit: maximumMatchCharacters),
-                        sourceLabel: $0.role == .user ? "用户" : "Sadan"
-                    )
-                }
+            for (index, message) in messages.enumerated() {
+                guard message.content.localizedCaseInsensitiveContains(query) else { continue }
+                totalMatches += 1
+                Self.retainNewest(
+                    Candidate(
+                        date: message.createdAt,
+                        sourceIndex: index,
+                        content: message.content,
+                        sourceLabel: message.role == .user ? "用户" : "Sadan"
+                    ),
+                    in: &newestCandidates,
+                    limit: request.maximumResults
+                )
+            }
         }
+
+        let matches = newestCandidates
+            .sorted(by: Self.isNewer)
+            .map {
+                LocalTaskMatch(
+                    date: $0.date,
+                    content: Self.bounded($0.content, limit: maximumMatchCharacters),
+                    sourceLabel: $0.sourceLabel
+                )
+            }
 
         return LocalTaskResult(
             scope: request.scope,
             query: query,
-            matches: Array(matches.prefix(request.maximumResults)),
-            totalMatches: matches.count
+            matches: matches,
+            totalMatches: totalMatches
         )
+    }
+
+    private struct Candidate {
+        let date: Date?
+        let sourceIndex: Int
+        let content: String
+        let sourceLabel: String?
+    }
+
+    /// Keep only the newest N candidates while counting every match.
+    /// The source index makes equal timestamps deterministic (later archive
+    /// entries appear first), without sorting or materializing the full result set.
+    private static func retainNewest(
+        _ candidate: Candidate,
+        in candidates: inout [Candidate],
+        limit: Int
+    ) {
+        candidates.append(candidate)
+        candidates.sort(by: isNewer)
+        if candidates.count > limit {
+            candidates.removeLast()
+        }
+    }
+
+    private static func isNewer(_ lhs: Candidate, than rhs: Candidate) -> Bool {
+        let leftDate = lhs.date ?? .distantPast
+        let rightDate = rhs.date ?? .distantPast
+        if leftDate != rightDate {
+            return leftDate > rightDate
+        }
+        return lhs.sourceIndex > rhs.sourceIndex
     }
 
     private static func bounded(_ value: String, limit: Int) -> String {
