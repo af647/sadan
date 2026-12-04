@@ -18,11 +18,16 @@ struct ChatView: View {
                 )
 
                 ConversationMessagesView()
-                ChatNoticeView()
-                ChatComposerView()
             }
             .background(ChatBackgroundView())
             .toolbar(.hidden, for: .navigationBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 5) {
+                    ChatNoticeView()
+                    ChatComposerView()
+                }
+                .background(.ultraThinMaterial)
+            }
             .sheet(isPresented: $showingMemories) {
                 MemoriesView(isPresented: $showingMemories)
             }
@@ -67,9 +72,9 @@ private struct ChatHeader: View {
             }
             .accessibilityLabel("更多操作")
         }
-        .padding(.horizontal)
+        .padding(.horizontal, 18)
         .padding(.top, 8)
-        .padding(.bottom, 6)
+        .padding(.bottom, 8)
     }
 }
 
@@ -89,7 +94,7 @@ private struct ConversationMessagesView: View {
     private var messagesList: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(spacing: 12) {
+                LazyVStack(spacing: 14) {
                     ForEach(store.messages) { message in
                         MessageRowView(message: message)
                             .id(message.id)
@@ -99,8 +104,12 @@ private struct ConversationMessagesView: View {
                         GenerationStatusView()
                     }
                 }
-                .padding()
+                .padding(.horizontal, 18)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity)
             }
+            .defaultScrollAnchor(.bottom)
+            .scrollDismissesKeyboard(.interactively)
             .onAppear {
                 scrollToLatest(using: proxy)
             }
@@ -124,10 +133,6 @@ private struct EmptyConversationView: View {
         VStack(spacing: 12) {
             Spacer(minLength: 28)
 
-            Image(systemName: "bubble.left.and.bubble.right.fill")
-                .font(.system(size: 34, weight: .light))
-                .foregroundStyle(Color.purple)
-
             Text("我在。")
                 .font(.title2.weight(.semibold))
 
@@ -145,15 +150,16 @@ private struct MessageRowView: View {
     let message: ChatMessage
 
     var body: some View {
-        HStack {
+        HStack(alignment: .bottom, spacing: 0) {
             if message.role == .assistant {
                 MessageBubbleView(message: message)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                Spacer(minLength: 34)
             } else {
-                Spacer(minLength: 42)
+                Spacer(minLength: 34)
                 MessageBubbleView(message: message)
             }
         }
+        .frame(maxWidth: .infinity)
     }
 }
 
@@ -162,16 +168,19 @@ private struct MessageBubbleView: View {
 
     var body: some View {
         Text(displayText)
-            .padding(13)
+            .font(.body)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .textSelection(.enabled)
+            .padding(.horizontal, 15)
+            .padding(.vertical, 12)
             .foregroundStyle(message.role == .user ? Color.white : Color.primary)
             .background(
                 bubbleColor,
-                in: RoundedRectangle(cornerRadius: 17)
+                in: RoundedRectangle(cornerRadius: 19, style: .continuous)
             )
-            .frame(
-                maxWidth: 310,
-                alignment: message.role == .user ? .trailing : .leading
-            )
+            .frame(maxWidth: 320, alignment: .leading)
+            .layoutPriority(1)
     }
 
     private var displayText: String {
@@ -203,13 +212,35 @@ private struct GenerationStatusView: View {
 
 private struct ChatNoticeView: View {
     @EnvironmentObject private var store: ConversationStore
+    @State private var modelProgress: Double?
+    @State private var modelMessage: String?
+    @State private var isModelActivityVisible = false
 
     var body: some View {
-        Text(store.notice)
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal)
+        VStack(alignment: .leading, spacing: 5) {
+            Text(isModelActivityVisible ? (modelMessage ?? store.notice) : store.notice)
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            if isModelActivityVisible, let modelProgress {
+                ProgressView(value: modelProgress)
+                    .tint(.purple)
+                    .frame(maxWidth: .infinity)
+            } else if isModelActivityVisible {
+                ProgressView()
+                    .tint(.purple)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 18)
+        .padding(.top, 5)
+        .onReceive(NotificationCenter.default.publisher(for: .sadanModelProgress)) { notification in
+            let info = notification.userInfo ?? [:]
+            modelMessage = info["message"] as? String
+            modelProgress = info["progress"] as? Double
+            isModelActivityVisible = info["active"] as? Bool ?? false
+        }
     }
 }
 
@@ -221,7 +252,9 @@ private struct ChatComposerView: View {
             messageField
             sendButton
         }
-        .padding()
+        .padding(.horizontal, 16)
+        .padding(.top, 9)
+        .padding(.bottom, 8)
     }
 
     private var messageField: some View {
