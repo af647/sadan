@@ -59,6 +59,22 @@ final class LocalTaskExecutorTests: XCTestCase {
         XCTAssertNil(LocalTaskCommand.parse("帮我找找我们聊过的黑紫色"))
     }
 
+    func testConversationHistorySnapshotExcludesCurrentSearchCommand() async throws {
+        let earlierMessage = ChatMessage(role: .user, content: "之前聊过黑紫色界面")
+        let currentCommand = ChatMessage(role: .user, content: "本地搜索对话：黑紫色")
+        let history = LocalTaskCommand.historySnapshot(from: [earlierMessage, currentCommand])
+
+        let result = try await LocalTaskExecutor().execute(
+            LocalTaskRequest(scope: .conversation, query: "黑紫色", maximumResults: 5),
+            messages: history,
+            memories: []
+        )
+
+        XCTAssertEqual(history, [earlierMessage])
+        XCTAssertEqual(result.totalMatches, 1)
+        XCTAssertEqual(result.matches.first?.content, earlierMessage.content)
+    }
+
     func testOrchestratorRequiresExplicitReadPermission() async {
         do {
             _ = try await LocalTaskOrchestrator().execute(LocalTaskRequest(scope: .memories, query: "黑紫色", maximumResults: 5), messages: [], memories: [], grantedPermissions: [])
