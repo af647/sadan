@@ -57,8 +57,7 @@ enum LocalTaskOrchestrationError: LocalizedError, Equatable {
 /// A deterministic planner for explicitly requested local tasks.
 /// It currently emits exactly one allowlisted read-only step; it does not
 /// infer tools from natural language or claim to support multi-step plans.
-@MainActor
-final class LocalTaskOrchestrator {
+struct LocalTaskOrchestrator: Sendable {
     private let executor: any ToolExecuting
 
     init(executor: any ToolExecuting = LocalTaskExecutor()) {
@@ -86,7 +85,7 @@ final class LocalTaskOrchestrator {
         memories: [SadanMemory],
         grantedPermissions: Set<LocalTaskPermission>,
         budget: LocalTaskExecutionBudget = .interactive
-    ) throws -> LocalTaskResult {
+    ) async throws -> LocalTaskResult {
         guard budget.maximumSteps > 0,
               budget.maximumResults > 0,
               budget.maximumQueryCharacters > 0 else {
@@ -110,7 +109,7 @@ final class LocalTaskOrchestrator {
         guard let step = taskPlan.steps.first else {
             throw LocalTaskOrchestrationError.stepBudgetExceeded
         }
-        let result = try executor.execute(
+        let result = try await executor.execute(
             step.request,
             messages: messages,
             memories: memories
