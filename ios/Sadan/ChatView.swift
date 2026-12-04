@@ -415,7 +415,7 @@ private struct ChatComposerView: View {
                     .padding(.vertical, 8)
                     .submitLabel(.send)
                     .onSubmit(sendMessage)
-                    .disabled(isAnalyzingImage || store.isGenerating)
+                    .disabled(isAnalyzingImage || store.isGenerating || store.isRunningLocalTask)
                     .accessibilityLabel("发送给 Sadan 的消息")
 
                 Button(action: sendOrStop) {
