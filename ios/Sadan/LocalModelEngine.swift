@@ -37,6 +37,9 @@ final class LocalModelEngine: ObservableObject {
     static let modelID = "iktino/Qwen3.5-4B-MLX-4bit-text"
 
     @Published private(set) var generationState: GenerationState = .idle
+    @Published private(set) var downloadProgress: Double?
+    @Published private(set) var modelLoadMessage = "本地模型尚未加载"
+    @Published private(set) var isLoadingModel = false
 
     private var session: ChatSession?
     private var currentLifecycle: SessionLifecycle?
@@ -101,10 +104,42 @@ final class LocalModelEngine: ObservableObject {
 
             if modelContainer == nil {
                 let configuration = ModelConfiguration(id: Self.modelID)
-                modelContainer = try await #huggingFaceLoadModelContainer(configuration: configuration)
+                isLoadingModel = true
+                downloadProgress = nil
+                modelLoadMessage = "正在检查本地模型；如果尚未安装，将开始下载。"
+
+                // The no-progress macro overload silently hides download activity.
+                // Use MLX's Progress callback so the UI receives real file/byte progress.
+                modelContainer = try await #huggingFaceLoadModelContainer(
+                    configuration: configuration
+                ) { [weak self] progress in
+                    Task { @MainActor [weak self] in
+                        guard let self, self.isLoadingModel else { return }
+                        let fraction = progress.fractionCompleted
+                        self.downloadProgress = fraction.isFinite
+                            ? min(max(fraction, 0), 1)
+                            : nil
+                        if progress.totalUnitCount > 0 {
+                            self.modelLoadMessage = "正在下载模型 · \(progress.localizedAdditionalDescription)"
+                        } else {
+                            self.modelLoadMessage = "正在下载模型文件…"
+                        }
+                    }
+                }
+
+                downloadProgress = 1
+                modelLoadMessage = "模型文件已就绪，正在加载到内存…"
             }
 
-            if stopRequestedGenerationID == generationID { return }
+            if stopRequestedGenerationID == generationID {
+                isLoadingModel = false
+                modelLoadMessage = "已停止模型准备。"
+                return
+            }
+
+            isLoadingModel = false
+            downloadProgress = 1
+            modelLoadMessage = "本地模型已就绪。"
             onModelReady()
 
             if session == nil, let modelContainer {
@@ -147,6 +182,8 @@ final class LocalModelEngine: ObservableObject {
             }
             await releaseLifecycle(generationLifecycle, generationID: generationID)
         } catch {
+            isLoadingModel = false
+            modelLoadMessage = "模型加载失败：\(error.localizedDescription)"
             if let lifecycle {
                 await releaseLifecycle(lifecycle, generationID: generationID)
             }
