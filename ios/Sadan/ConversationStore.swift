@@ -72,8 +72,7 @@ final class ConversationStore: ObservableObject {
     private let taskOrchestrator = LocalTaskOrchestrator()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
-    private var localTaskTask: Task<Void, Never>?
-    private var currentLocalTaskID: UUID?
+    private let localTaskScheduler = LocalTaskScheduler()
     private var persistenceTimerTask: Task<Void, Never>?
     private var currentGenerationID: UUID?
     private var persistenceVersion: UInt64 = 0
@@ -86,6 +85,7 @@ final class ConversationStore: ObservableObject {
     var downloadProgress: Double { engine.downloadProgress }
     var isDownloadingModel: Bool { engine.isDownloadingModel }
     var isGenerating: Bool { engine.generationState != .idle }
+    var isRunningLocalTask: Bool { localTaskScheduler.isRunning }
 
     // Resolve the destination only; do not touch the filesystem during startup.
     private let fileURL = FileManager.default.urls(
@@ -204,7 +204,7 @@ final class ConversationStore: ObservableObject {
     /// Runs image understanding locally after releasing the text model to reduce peak memory use.
     /// The caller should pass an app-owned, readable image file URL.
     func analyzeImage(at imageURL: URL, question: String) async throws -> String {
-        guard !isGenerating, !isAnalyzingImage, localTaskTask == nil else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         try Task.checkCancellation()
@@ -317,7 +317,7 @@ final class ConversationStore: ObservableObject {
     /// Persists an image-backed user message and its local vision response.
     /// The image is copied into Application Support so it remains visible after relaunch.
     func addImageConversation(imageURL: URL, question: String, analysis: String) throws {
-        guard !isGenerating, !isAnalyzingImage else {
+        guard !isGenerating, !isAnalyzingImage, !localTaskScheduler.isRunning else {
             throw LocalVisionError.conversationBusy
         }
         let safeQuestion = question.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -366,11 +366,8 @@ final class ConversationStore: ObservableObject {
             return
         }
 
-        if let task = localTaskTask {
-            currentLocalTaskID = nil
-            localTaskTask = nil
-            task.cancel()
-            await task.value
+        if localTaskScheduler.isRunning {
+            await localTaskScheduler.cancelAndWait()
         }
 
         let currentSave = await flushPendingPersistence()
@@ -434,7 +431,7 @@ final class ConversationStore: ObservableObject {
         guard engine.generationState == .idle,
               currentGenerationID == nil,
               generationTask == nil,
-              localTaskTask == nil else { return }
+              !localTaskScheduler.isRunning else { return }
         guard !value.isEmpty else { return }
         guard value.count <= ArchiveLimits.maximumInputCharacters else {
             notice = "单条消息不能超过 8,000 个字符，请分几条发送。"
@@ -457,11 +454,9 @@ final class ConversationStore: ObservableObject {
             messages.append(ChatMessage(role: .user, content: value))
             draft = ""
             notice = "正在本机搜索记录…"
-            let taskID = UUID()
-            currentLocalTaskID = taskID
             let messageSnapshot = messages
             let memorySnapshot = memories
-            localTaskTask = Task { [weak self, taskOrchestrator] in
+            guard localTaskScheduler.start(operation: { [weak self, taskOrchestrator] taskID in
                 let taskReply: String
                 do {
                     taskReply = try await taskOrchestrator.execute(
@@ -473,14 +468,12 @@ final class ConversationStore: ObservableObject {
                 } catch is CancellationError {
                     return
                 } catch {
-                    taskReply = "本地任务没有执行：\(error.localizedDescription)"
+                    taskReply = "本地任务没有执行：\\(error.localizedDescription)"
                 }
 
                 guard let self,
-                      self.currentLocalTaskID == taskID,
+                      self.localTaskScheduler.isCurrent(taskID),
                       !Task.isCancelled else { return }
-                self.currentLocalTaskID = nil
-                self.localTaskTask = nil
 
                 let resultFitsArchive =
                     self.totalStoredCharacters + taskReply.count <= ArchiveLimits.maximumTotalCharacters &&
@@ -493,6 +486,11 @@ final class ConversationStore: ObservableObject {
                     ? "本地只读任务已完成；没有访问网络或修改记录。"
                     : "本地搜索已执行，但结果没有写入历史记录。"
                 self.queuePersistence()
+            }) != nil else {
+                messages.removeLast()
+                draft = value
+                notice = "另一个本地任务正在运行，请稍后重试。"
+                return
             }
             return
         }
