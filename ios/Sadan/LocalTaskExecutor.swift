@@ -2,7 +2,7 @@ import Foundation
 
 /// The first local task tools are deliberately read-only. They operate only on
 /// data already stored by Sadan and never access the network or external apps.
-enum LocalTaskScope: String, Sendable {
+enum LocalTaskScope: String, Sendable, Equatable {
     case memories
     case conversation
 
