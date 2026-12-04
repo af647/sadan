@@ -186,7 +186,7 @@ final class LocalTaskSchedulerTests: XCTestCase {
         XCTAssertEqual(scheduler.state, .idle)
     }
 
-    func testCancelAndWaitTransitionsThroughCancellationAndCleansUp() async {
+    func testCancellationRequestExposesCancellingStateBeforeCleanup() async {
         let scheduler = LocalTaskScheduler()
         var observedCancellation = false
         let startedID = scheduler.start { _ in
@@ -196,13 +196,28 @@ final class LocalTaskSchedulerTests: XCTestCase {
                 observedCancellation = Task.isCancelled
             }
         }
-        XCTAssertNotNil(startedID)
-        XCTAssertTrue(scheduler.isRunning)
+        guard let startedID else {
+            XCTFail("Expected task to start")
+            return
+        }
+        XCTAssertEqual(scheduler.state, .running(startedID))
 
-        await scheduler.cancelAndWait()
+        scheduler.requestCancellation()
+
+        XCTAssertEqual(scheduler.state, .cancelling(startedID))
+        XCTAssertNil(scheduler.start { _ in })
+        await scheduler.waitForCompletion()
 
         XCTAssertTrue(observedCancellation)
         XCTAssertFalse(scheduler.isRunning)
         XCTAssertEqual(scheduler.state, .idle)
+    }
+
+    func testCancellationOnIdleSchedulerIsANoOp() async {
+        let scheduler = LocalTaskScheduler()
+        scheduler.requestCancellation()
+        await scheduler.waitForCompletion()
+        XCTAssertEqual(scheduler.state, .idle)
+        XCTAssertFalse(scheduler.isRunning)
     }
 }
