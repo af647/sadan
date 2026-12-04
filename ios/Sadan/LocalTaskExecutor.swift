@@ -20,6 +20,32 @@ struct LocalTaskRequest: Sendable {
     let maximumResults: Int
 }
 
+/// Parses only explicit command prefixes. Ordinary conversation is never
+/// promoted into a tool call by guessing the user's intent.
+enum LocalTaskCommand {
+    private static let commands: [(prefix: String, scope: LocalTaskScope)] = [
+        ("本地搜索记忆：", .memories),
+        ("本地搜索记忆:", .memories),
+        ("搜索本地记忆：", .memories),
+        ("搜索本地记忆:", .memories),
+        ("本地搜索对话：", .conversation),
+        ("本地搜索对话:", .conversation),
+        ("搜索本地对话：", .conversation),
+        ("搜索本地对话:", .conversation)
+    ]
+
+    static func parse(_ message: String, maximumResults: Int = 5) -> LocalTaskRequest? {
+        guard let command = commands.first(where: { message.hasPrefix($0.prefix) }) else {
+            return nil
+        }
+        return LocalTaskRequest(
+            scope: command.scope,
+            query: String(message.dropFirst(command.prefix.count)),
+            maximumResults: maximumResults
+        )
+    }
+}
+
 struct LocalTaskMatch {
     let date: Date?
     let content: String
