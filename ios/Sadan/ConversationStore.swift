@@ -69,7 +69,7 @@ final class ConversationStore: ObservableObject {
     @Published private(set) var imageAnalysisProgress: Double?
     private let engine = LocalModelEngine()
     private let visionEngine = LocalVisionEngine()
-    private let taskExecutor: any ToolExecuting = LocalTaskExecutor()
+    private let taskOrchestrator = LocalTaskOrchestrator()
     private var engineObservation: AnyCancellable?
     private var generationTask: Task<Void, Never>?
     private var persistenceTimerTask: Task<Void, Never>?
@@ -733,10 +733,13 @@ final class ConversationStore: ObservableObject {
     private func handleLocalTaskCommand(_ message: String) -> String? {
         guard let request = LocalTaskCommand.parse(message) else { return nil }
         do {
-            return try taskExecutor.execute(
+            return try taskOrchestrator.execute(
                 request,
                 messages: messages,
-                memories: memories
+                memories: memories,
+                // The explicit local-search command is the user's scoped read grant.
+                // No write, delete, network, or external-action permission is implied.
+                grantedPermissions: [.readLocalArchive]
             ).formattedSummary
         } catch {
             return "本地任务没有执行：\(error.localizedDescription)"
