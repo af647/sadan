@@ -406,7 +406,7 @@ private struct ChatComposerView: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(SoftPressButtonStyle())
-                .disabled(isAnalyzingImage || store.isGenerating)
+                .disabled(isAnalyzingImage || store.isGenerating || store.isRunningLocalTask)
                 .accessibilityLabel("添加照片")
 
                 TextField("发消息给 Sadan", text: $store.draft, axis: .vertical)
@@ -415,11 +415,11 @@ private struct ChatComposerView: View {
                     .padding(.vertical, 8)
                     .submitLabel(.send)
                     .onSubmit(sendMessage)
-                    .disabled(isAnalyzingImage || store.isGenerating)
+                    .disabled(isAnalyzingImage || store.isGenerating || store.isRunningLocalTask)
                     .accessibilityLabel("发送给 Sadan 的消息")
 
                 Button(action: sendOrStop) {
-                    Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : "arrow.up")
+                    Image(systemName: (store.isGenerating || isAnalyzingImage) ? "stop.fill" : (store.isRunningLocalTask ? "hourglass" : "arrow.up"))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(hasDraft || selectedPhotoURL != nil ? .white : .secondary)
                         .frame(width: 32, height: 32)
@@ -431,9 +431,9 @@ private struct ChatComposerView: View {
                             )
                         }
                 }
-                .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : "发送消息"))
+                .accessibilityLabel(isAnalyzingImage ? "取消图片分析" : (store.isGenerating ? "停止生成" : (store.isRunningLocalTask ? "正在本机搜索" : "发送消息")))
                 .buttonStyle(SoftPressButtonStyle())
-                .disabled(store.generationState == .stopping || sendIsDisabled)
+                .disabled(store.generationState == .stopping || store.isRunningLocalTask || sendIsDisabled)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -568,11 +568,11 @@ private struct ChatComposerView: View {
     }
 
     private var sendIsDisabled: Bool {
-        isLoadingPhoto || (!store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil)
+        isLoadingPhoto || store.isRunningLocalTask || (!store.isGenerating && !isAnalyzingImage && !hasDraft && selectedPhotoURL == nil)
     }
 
     private func sendMessage() {
-        guard !store.isGenerating, !isAnalyzingImage, !isLoadingPhoto,
+        guard !store.isGenerating, !store.isRunningLocalTask, !isAnalyzingImage, !isLoadingPhoto,
               hasDraft || selectedPhotoURL != nil else { return }
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
 
@@ -700,8 +700,13 @@ private struct MemoriesView: View {
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(store.memories) { memory in
-                    Text(memory.content)
-                        .textSelection(.enabled)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(memory.content)
+                            .textSelection(.enabled)
+                        Text(memory.source.displayLabel)
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .onDelete(perform: deleteMemories)
             }

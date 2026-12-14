@@ -14,6 +14,7 @@ final class LocalVisionEngine {
     private var modelContainer: ModelContainer?
     private var modelLoadTask: Task<ModelContainer, Error>?
     private var hasAllocatedModelResources = false
+    private var deferredUnloadRequest = DeferredVisionUnloadRequest()
     private(set) var isLoading = false
     private var activeLoadID: UUID?
     var onStatusChange: ((String) -> Void)?
@@ -21,6 +22,17 @@ final class LocalVisionEngine {
 
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
+        // Never clear MLX's process-wide cache while a load or inference still
+        // owns buffers. Request cancellation now; analyze()'s deferred cleanup
+        // calls unload again after the operation has fully exited.
+        if deferredUnloadRequest.requestIfBusy(isLoading) {
+            // Loading is cancellable; inference is allowed to finish using its
+            // buffers. In both cases the deferred request is fulfilled by analyze().
+            modelLoadTask?.cancel()
+            return
+        }
+        modelLoadTask?.cancel()
+        modelLoadTask = nil
         guard hasAllocatedModelResources else { return }
         modelContainer = nil
         hasAllocatedModelResources = false
@@ -48,6 +60,10 @@ final class LocalVisionEngine {
         defer {
             isLoading = false
             activeLoadID = nil
+            // Fulfill unload only after load/inference has left its critical section.
+            if deferredUnloadRequest.consume() {
+                unload()
+            }
         }
         let container: ModelContainer
         if let modelContainer {

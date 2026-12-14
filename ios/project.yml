@@ -49,3 +49,15 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.af647.sadan
         PRODUCT_NAME: Sadan
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+  SadanTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: SadanTests
+    dependencies:
+      - target: Sadan
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.af647.sadan.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"

@@ -12,6 +12,22 @@ struct MemoryDTO: Codable, Sendable {
     let id: UUID
     let content: String
     let createdAt: Date
+    let source: MemorySource
+}
+
+extension MemoryDTO {
+    private enum CodingKeys: String, CodingKey {
+        case id, content, createdAt, source
+    }
+
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        content = try values.decode(String.self, forKey: .content)
+        createdAt = try values.decode(Date.self, forKey: .createdAt)
+        // Maintain compatibility with snapshots written before provenance existed.
+        source = try values.decodeIfPresent(MemorySource.self, forKey: .source) ?? .legacyUnverified
+    }
 }
 
 struct PersistenceSnapshot: Codable, Sendable {
