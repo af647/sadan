@@ -1,6 +1,7 @@
 name: Build Sadan IPA
 
-# Build the IPA on updates to the main development branch; manual dispatch remains available.
+# Build unsigned iOS artifacts for development PRs (including stacked PRs),
+# updates to the main development branch, and manual dispatch.
 concurrency:
   group: sadan-ios-compile-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
@@ -11,8 +12,6 @@ on:
       - main
       - feature/native-ios-app
   pull_request:
-    branches:
-      - main
   workflow_dispatch:
 
 permissions:
