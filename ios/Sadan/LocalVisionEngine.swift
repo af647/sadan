@@ -12,6 +12,7 @@ final class LocalVisionEngine {
     static let modelID = "mlx-community/Qwen2-VL-2B-Instruct-4bit"
 
     private var modelContainer: ModelContainer?
+    private var modelLoadTask: Task<ModelContainer, Error>?
     private var hasAllocatedModelResources = false
     private(set) var isLoading = false
     private var activeLoadID: UUID?
@@ -75,23 +76,39 @@ final class LocalVisionEngine {
                     }
                 }
             )
-            let loaded = try await withTaskCancellationHandler {
+            // Keep an explicit handle to the unstructured load task. Cancelling the
+            // SwiftUI image-analysis task alone does not automatically cancel a Task
+            // created here, so forward cancellation to the actual downloader/load task.
+            let loadTask = Task<ModelContainer, Error> {
                 try await VLMModelFactory.shared.loadContainer(
                     from: #hubDownloader(),
                     using: #huggingFaceTokenizerLoader(),
                     configuration: configuration,
                     progress: loadProgress
                 )
-            } onCancel: { [weak self] in
-                Task { @MainActor [weak self] in
-                    guard let self, self.activeLoadID == loadID else { return }
-                    self.activeLoadID = nil
-                    self.onStatusChange?("已请求停止，正在等待当前模型加载步骤结束……")
-                }
             }
-            // The downloader can stop cooperatively. The pinned MLX weight loader
-            // has no cancellation checks, so cancellation may only take effect
-            // after it returns. Never retain or use a container after that request.
+            modelLoadTask = loadTask
+
+            let loaded: ModelContainer
+            do {
+                loaded = try await withTaskCancellationHandler {
+                    try await loadTask.value
+                } onCancel: { [weak self] in
+                    loadTask.cancel()
+                    Task { @MainActor [weak self] in
+                        guard let self, self.activeLoadID == loadID else { return }
+                        self.activeLoadID = nil
+                        self.onStatusChange?("已请求停止，正在结束模型下载或载入……")
+                    }
+                }
+                modelLoadTask = nil
+            } catch {
+                modelLoadTask = nil
+                throw error
+            }
+
+            // The pinned MLX weight loader may finish a non-interruptible step
+            // before observing cancellation. Never retain or use its late result.
             try Task.checkCancellation()
             modelContainer = loaded
             container = loaded
