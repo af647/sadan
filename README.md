@@ -22,13 +22,16 @@ The model has not yet been validated on the target iPhone. Real-device testing i
 - `ios/Sadan/` — SwiftUI app, local model engine, conversation storage, and memory retrieval.
 - `ios/project.yml` — XcodeGen project definition.
 - `ios/Package.resolved` — pinned Swift package dependencies.
-- `.github/workflows/build.yml` and `build_ipa.yml` — manual-only unsigned iOS build workflows.
+- `.github/workflows/build.yml` — manual-only Debug unsigned iOS build fallback.
+- `.github/workflows/build_ipa.yml` — Release unsigned IPA build for pushes to `main` and `feature/native-ios-app`, pull requests, and manual dispatch.
 
 ## Build policy
 
-Both GitHub Actions workflows are manual-only. A push to the repository must not start a build. They compile an unsigned iOS device app and upload an unsigned IPA artifact. Do not treat an unsigned IPA as installable until it is signed with a valid provisioning profile. Static source review does not establish that the app compiles or runs successfully.
+The primary `build_ipa.yml` workflow runs on pushes to `main` and `feature/native-ios-app`, on pull requests (including stacked pull requests), and on manual dispatch. The separate `build.yml` workflow is a manual-only Debug fallback.
 
-Generate the Xcode project with XcodeGen from the `ios` directory, then open the generated project in Xcode. Resolve only the committed package versions. The workflow packages the compiled app as an unsigned IPA for later signing and installation.
+Both workflows compile an unsigned iOS device app and upload an unsigned IPA artifact. An unsigned IPA is not installable until it is signed with a valid provisioning profile. A successful CI build proves compilation and packaging only; it does not establish that the app runs correctly on a physical iPhone.
+
+Generate the Xcode project with XcodeGen from the `ios` directory, then open the generated project in Xcode. Resolve only the committed package versions. The workflows package the compiled app as an unsigned IPA for later signing and installation.
 
 ## Data
 
@@ -36,4 +39,4 @@ Conversation history and memories are stored locally in the app's Application Su
 
 ## Current validation status
 
-The latest app-source changes still require a fresh CI build and a final device acceptance test. Do not treat the selected model, memory behavior, or performance as validated until tested on the target iPhone.
+The latest Release CI build validates the current `main` source and produces an unsigned IPA. The selected model, memory behavior, performance, offline operation, and user experience still require acceptance testing on the target iPhone 15 Pro. Static source review and CI compilation do not replace device validation.
