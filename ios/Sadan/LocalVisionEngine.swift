@@ -21,11 +21,17 @@ final class LocalVisionEngine {
 
     /// Drops the model container so its weights can be reclaimed before loading the text model.
     func unload() {
-        guard hasAllocatedModelResources else { return }
+        // Invalidate progress callbacks before cancelling: cancellation handlers may
+        // schedule MainActor work that runs after this method returns.
+        activeLoadID = nil
+        modelLoadTask?.cancel()
+        modelLoadTask = nil
+
+        // Drop the cached container even when no load is currently active.
         modelContainer = nil
         hasAllocatedModelResources = false
-        // Clear only after dropping the container; active model arrays remain owned
-        // by any outstanding references and are not forcibly invalidated.
+        // An in-flight MLX load may finish a non-interruptible step after cancel().
+        // Clear again in its stale-result path below, after that task has returned.
         Memory.clearCache()
     }
 
@@ -101,17 +107,27 @@ final class LocalVisionEngine {
                         self.onStatusChange?("已请求停止，正在结束模型下载或载入……")
                     }
                 }
+
+                // unload() can invalidate this load while MLX is finishing a
+                // non-interruptible step. Do not install a result from an old load.
+                try Task.checkCancellation()
+                guard activeLoadID == loadID else { throw CancellationError() }
                 modelLoadTask = nil
+                modelContainer = loaded
+                container = loaded
             } catch {
-                modelLoadTask = nil
+                // Only mutate the active load's bookkeeping. A stale completion
+                // must not clear a newer task or overwrite its state.
+                if activeLoadID == loadID {
+                    modelLoadTask = nil
+                    activeLoadID = nil
+                    hasAllocatedModelResources = false
+                }
+                // If unload() invalidated this task, its earlier cache clear may
+                // have happened before MLX finished allocating late buffers.
+                Memory.clearCache()
                 throw error
             }
-
-            // The pinned MLX weight loader may finish a non-interruptible step
-            // before observing cancellation. Never retain or use its late result.
-            try Task.checkCancellation()
-            modelContainer = loaded
-            container = loaded
         }
 
         onProgressChange?(1, "视觉模型已就绪")
